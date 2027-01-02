@@ -19,6 +19,7 @@ export type Entry = {
 
 export type Changes = { items: Entry[]; cursor: number; more: boolean };
 export type Hub = {
+  hosted?: { slug: string; userId: string };
   // A stable random identifier for a local hub. Never reuse the high-water
   // mark or pending uploads across a different hub or a replaced database.
   id: string;

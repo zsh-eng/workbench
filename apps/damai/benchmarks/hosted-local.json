@@ -1,0 +1,18 @@
+{
+  "command": "bun run heavy bun apps/damai/scripts/hosted-smoke.ts --bench",
+  "platform": "macOS arm64",
+  "warmupEdits": 2,
+  "writerOrder": "alternating",
+  "prePull": {
+    "engine": "chromium",
+    "scenario": "local-worker-edit-to-render",
+    "samplesMs": [62, 78, 61, 61, 52, 59, 61, 49, 45, 52, 45],
+    "medianMs": 59
+  },
+  "warmPushFirst": {
+    "engine": "chromium",
+    "scenario": "local-worker-edit-to-render",
+    "samplesMs": [37, 52, 45, 45, 38, 41, 47, 67, 53, 81, 65],
+    "medianMs": 47
+  }
+}

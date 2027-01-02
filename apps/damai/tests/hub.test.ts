@@ -4,6 +4,7 @@ import { once } from "node:events";
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -41,7 +42,7 @@ function command(home: string, args: string[], status = 0, stdin?: string) {
 
 // Vitest runs on Node. Exercise the actual Bun HTTP server, SQLite journal
 // and CLI processes together against fresh, synthetic vaults.
-async function server(paired = false) {
+async function server(paired = false, apiOnly = false) {
   const root = temporary(),
     home = join(root, "private"),
     site = join(root, "dist");
@@ -51,14 +52,30 @@ async function server(paired = false) {
   const tokenFile = join(root, "pair-token");
   writeFileSync(tokenFile, token, { mode: 0o600 });
   symlinkSync(tokenFile, join(site, "outside.txt"));
-  const args = paired
+  const args = apiOnly
     ? [
-        "-e",
-        'import {serveHub} from "./scripts/hub";' +
-          "const s=serveHub(JSON.parse(process.env.DAMAI_FIXTURE));" +
-          'console.log(JSON.stringify({hub:s.hub,url:s.url}));process.once("SIGTERM",()=>s.stop());',
+        cliPath,
+        "serve",
+        "--api-only",
+        "--proxy-origin",
+        "https://mac.test",
+        "--home",
+        home,
+        "--port",
+        "0",
+        "--allow-origin",
+        origin,
+        "--token-file",
+        tokenFile,
       ]
-    : [cliPath, "serve", "--home", home, "--port", "0"];
+    : paired
+      ? [
+          "-e",
+          'import {serveHub} from "./scripts/hub";' +
+            "const s=serveHub(JSON.parse(process.env.DAMAI_FIXTURE));" +
+            'console.log(JSON.stringify({hub:s.hub,url:s.url}));process.once("SIGTERM",()=>s.stop());',
+        ]
+      : [cliPath, "serve", "--home", home, "--port", "0"];
   const child = spawn("bun", args, {
     cwd: app,
     env: {
@@ -207,6 +224,82 @@ it("pairs only an explicit origin and secret, never exposing the secret or servi
     expect(denied.data.toString().includes(token)).toBe(false);
   }
 });
+
+it("rejects tokenless loopback requests and never serves static files or presence on the private API", async () => {
+  const { call, token, hub } = await server(true, true);
+  const headers = {
+    Origin: origin,
+    Authorization: "Bearer " + token,
+    "X-Damai-Hub": hub.id,
+    "X-Damai": "1",
+  };
+  for (const path of [
+    "/",
+    "/index.html",
+    "/api/hub",
+    "/api/changes",
+    "/api/config",
+    "/api/presence",
+  ]) {
+    expect((await call(path, "GET", undefined, local)).status).toBe(403);
+  }
+  expect(
+    (await call("/api/hub", "GET", undefined, { ...headers, Origin: "https://elsewhere.test" }))
+      .status,
+  ).toBe(403);
+  expect(
+    (await call("/api/hub", "GET", undefined, { ...headers, Authorization: "Bearer incorrect" }))
+      .status,
+  ).toBe(403);
+  expect((await call("/api/hub", "GET", undefined, headers)).json()).toEqual(hub);
+  expect((await call("/api/presence", "GET", undefined, headers)).status).toBe(404);
+  expect(
+    (await call("/api/changes", "GET", undefined, { ...headers, "X-Damai-Hub": "other" })).status,
+  ).toBe(409);
+  expect(
+    (await call("/api/hub", "GET", undefined, { ...headers, Host: "mac.test" })).json(),
+  ).toEqual(hub);
+  expect(
+    (await call("/api/hub", "GET", undefined, { ...headers, Host: "other.test" })).status,
+  ).toBe(403);
+  const note = newNote("Note.md", "test", "web");
+  expect((await call("/api/changes", "POST", { items: [note] }, headers)).status).toBe(200);
+  expect((await call("/api/changes", "GET", undefined, headers)).json()).toEqual({
+    items: [note],
+    cursor: 1,
+    more: false,
+  });
+});
+
+it("generates a private key once, verifies an archive and repins restores to a new identity", () => {
+  const root = temporary(),
+    home = join(root, "hub"),
+    copy = join(root, "copy"),
+    file = join(root, "vault.damai");
+  const pairing = command(home, ["pair"]);
+  const key = readFileSync(pairing.tokenFile, "utf8");
+  expect(key).toMatch(/^[a-f0-9]{64}$/);
+  expect(JSON.stringify(pairing)).not.toContain(key);
+  expect(statSync(pairing.tokenFile).mode & 0o077).toBe(0);
+  expect(command(home, ["pair"], 1).status).toBe(409);
+  expect(readFileSync(pairing.tokenFile, "utf8")).toBe(key);
+  const row = command(home, ["new", "Notes/A.md", "--text", "base"]);
+  command(home, ["append", row.id, "--if-revision", row.revision, "--text", "!"]);
+  const stats = command(home, ["backup", file]);
+  expect(stats.entries).toBe(1);
+  expect(readFileSync(file).includes(key)).toBe(false);
+  expect(command(home, ["verify-backup", file]).checksum).toEqual(stats.checksum);
+  expect(command(home, ["backup", file], 1).status).toBe(409);
+  expect(command(home, ["restore-backup", file], 1).status).toBe(409);
+  const restored = command(copy, ["restore-backup", file]);
+  expect(restored.hub.id).not.toEqual(pairing.hub.id);
+  expect(command(copy, ["read", row.id])).toMatchObject({ text: "base!", path: "Notes/A.md" });
+  expect(readdirSync(copy)).not.toContain("pair-token");
+  const mirror = join(root, "view");
+  expect(command(copy, ["mirror", mirror])).toMatchObject({ files: 1, written: 1 });
+  expect(readFileSync(join(mirror, "Notes/A.md"), "utf8")).toEqual("base!");
+  expect(command(home, ["mirror", mirror], 1).status).toBe(409);
+}, 15000);
 
 it("coalesces duplicate pushes and advances only past delivered rows during concurrent paging", async () => {
   const { push, pull } = await server();
@@ -431,3 +524,48 @@ it("exchanges declarative config only with the expected revision and rejects unk
   }
   expect(command(home, ["config", "read"]).revision).toBe(2);
 });
+
+it("replays offline merges, corrupt archives, independent writers and local Git mirrors", () => {
+  const result = spawnSync("bun", [join(app, "tests/hub-portable-fixture.ts")], {
+    encoding: "utf8",
+    timeout: 40000,
+  });
+  expect(result.status, result.stderr || String(result.error)).toBe(0);
+  expect(JSON.parse(result.stdout).ok).toBe(true);
+}, 45000);
+
+it("watches an existing hub across CLI processes and stops on a competing edit", async () => {
+  const root = temporary(),
+    home = join(root, "hub"),
+    target = join(root, "view");
+  const row = command(home, ["new", "Watch.md", "--text", "start"]);
+  const child = spawn("bun", [cliPath, "mirror", target, "--home", home, "--watch"]);
+  const close = once(child, "close");
+  const line = () =>
+    Promise.race([
+      once(child.stdout, "data").then(([data]) => JSON.parse(data.toString())),
+      close.then(() => {
+        throw Error("Watcher exited early");
+      }),
+    ]);
+  try {
+    expect(await line()).toMatchObject({ written: 1 });
+    const changed = command(home, [
+      "append",
+      row.id,
+      "--if-revision",
+      row.revision,
+      "--text",
+      " edited",
+    ]);
+    expect(await line()).toMatchObject({ written: 1 });
+    const path = join(target, "Watch.md");
+    expect(readFileSync(path, "utf8")).toBe("start edited");
+    writeFileSync(path, "external");
+    command(home, ["trash", row.id, "--if-revision", changed.revision]);
+    expect((await close)[0]).toBe(1);
+    expect(readFileSync(path, "utf8")).toBe("external");
+  } finally {
+    if (child.exitCode === null) child.kill("SIGTERM");
+  }
+}, 15000);

@@ -1,10 +1,11 @@
+import type { VaultBackend } from "./backend";
 import { parser } from "@lezer/markdown";
 import { LinkGraph } from "../search/graph";
 import { escapeWiki, parseNote, stem } from "../search/links";
 import type { LinkHit, NoteMetadata } from "../search/types";
 import type { Entry } from "./types";
 import { changeText, directory, renameEntry } from "./records";
-import { StaleFile, type Vault } from "./store";
+import { StaleFile } from "./store";
 
 function relative(from: string, to: string, explicit: boolean) {
   const a = directory(from).split("/").filter(Boolean),
@@ -59,7 +60,7 @@ function replacement(
 
 const empty: NoteMetadata = { title: "", aliases: [], headings: [], tags: [] };
 
-export async function move(vault: Vault, entry: Entry, path: string, links: LinkHit[]) {
+export async function move(vault: VaultBackend, entry: Entry, path: string, links: LinkHit[]) {
   if (entry.deleted || entry !== vault.entries.get(entry.id)) throw new StaleFile();
   const moved = renameEntry(entry, path, vault.actor);
   if (moved === entry) return { count: 0, skipped: 0 };
@@ -153,7 +154,8 @@ export async function move(vault: Vault, entry: Entry, path: string, links: Link
           count++;
         }
       }
-    if (text !== next.text) next = await changeText(next, text, vault.actor);
+    if (text !== next.text)
+      next = vault.replica ? await changeText(next, text, vault.actor) : { ...next, text };
     if (next !== value) items.push(next);
   }
   await vault.commit(items, { unchanged: [...base.values()] });

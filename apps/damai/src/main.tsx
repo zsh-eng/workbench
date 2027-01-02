@@ -36,7 +36,12 @@ async function start() {
   clearTimeout(delay);
   const c = new Controller(w);
   root.render(<App c={c} />);
-  if (!window.damaiNative && import.meta.env.PROD && "serviceWorker" in navigator) {
+  if (
+    w.vault.replica &&
+    !window.damaiNative &&
+    import.meta.env.PROD &&
+    "serviceWorker" in navigator
+  ) {
     // Keep this build's lazy chunks available until the last window closes.
     // Forcing activation from one tab can interrupt another tab mid-transfer
     // or before its IME input has reached the editor's draft journal.

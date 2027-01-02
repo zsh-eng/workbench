@@ -27,8 +27,83 @@ The CLI also works with the server stopped. Pass `--home DIR` to override
 The listener binds only to IPv4 loopback. It serves the app build and its API.
 The browser request checks protect against unrelated web pages. Other processes
 on this computer can imitate those headers. Use this on a trusted machine.
-Data is stored locally in plaintext. The hub does not publish a service, expose
-a LAN address, monitor a folder or mirror a remote account.
+Data is stored locally in plaintext. The listener does not publish a service or
+bind to a LAN address. Open Folder and hosted sync are independent of this hub.
+The commands below operate on this one managed Notes hub. Finish syncing each
+device first to include its pending edits. Journal has a separate backup.
+
+## Portable backups
+
+Choose an existing private parent directory outside the project. The archive
+contains readable private data, including Trash and earlier versions. Use a
+trusted location, and keep an independent protected copy.
+
+```sh
+bun run damai backup "$HOME/Notes-1.damai"
+bun run damai verify-backup "$HOME/Notes-1.damai"
+bun run damai restore-backup "$HOME/Notes-1.damai" --home "$HOME/Restored-Notes-1"
+```
+
+`backup` streams one SQLite snapshot while the hub can keep serving edits.
+It writes a private temporary file, flushes and reads it back with the same
+verifier used for restore, then publishes it under a new name. It refuses
+to replace an existing file. The archive preserves stable entry IDs, stamps,
+Markdown, Loro snapshots, paths, encoding, Trash, configuration and all hub
+blobs, including unreferenced uploads. It excludes credentials, live cursors,
+device-specific UI state and unsent drafts. The browser uses the same format
+for archives up to 256 MiB, with its own settings and referenced attachments.
+
+`restore-backup` requires a new directory. It validates the archive in
+private staging, checks a reopened database, and publishes a checkpointed
+database with fresh hub and actor IDs. A failed validation leaves the target
+unpublished. Start this hub on another port and inspect it from a fresh vault.
+Existing pairings and cursors cannot silently follow a restored hub.
+
+The v1 format starts with the eight bytes `DAMAI\x00\x01\n`. Frames use a
+four-byte big-endian length and exactly that many bytes. A UTF-8 JSON
+header carries source UUID, settings revision and settings. A tag byte of
+1 precedes a 32-byte SHA-256 and a raw asset frame (up to 128 MiB). A tag
+of 2 precedes a UTF-8 JSON entry frame (up to 256 MiB). Assets come first.
+A tag of 3 carries a browser recovery checkpoint after the entries. A hub
+restored from a browser archive preserves these for subsequent backups.
+They stay outside the live sync stream. The final 32 bytes contain the SHA-256 of all preceding bytes. This detects
+accidental damage. Only restore from a trusted source.
+
+## Markdown and Git mirrors
+
+Use a new directory with a private parent. Keep it separate from your writable
+vaults and the hub home. Each directory has one source hub and one fixed Git
+choice. These examples create two separate mirrors.
+
+```sh
+bun run damai mirror "$HOME/Notes-Export"
+bun run damai mirror "$HOME/Notes-History" --git --watch
+```
+
+The first pass writes live files and attachments. Later passes read only
+changed hub entries, skip unchanged bytes and remove files that moved or went
+to Trash. Empty folders may remain. A private `.damai/` receipt records the
+source hub, cursor, IDs, paths, file identities and hashes. `--watch` polls
+the SQLite head every 1.5 seconds, prints one JSON result per pass and stops
+on an error. Stop it with Control-C. Neither command imports changes from
+the destination. Use Open Folder for shared editing with other programs.
+
+Each pass checks the paths it would change and stages new bytes before
+replacing owned files. An unowned destination, a modified or missing file,
+a duplicate path, a symlink or a hard link at an affected path stops the
+pass. Other files are left alone. This is a dedicated output directory, not
+a transaction across the entire filesystem. Never edit it while the exporter
+runs. A crash may leave partial updates and a `.damai/busy` marker. Preserve
+any external files and generate a fresh mirror in another directory if ownership
+is uncertain. The hub and portable backup remain independent.
+
+`--git` initializes a new local repository and commits only the verified
+mirror tree on `main`. There are no pushes, remote setup or inherited
+author details. Keep this dedicated repository free of hooks, filters and
+other writers. An unexpected HEAD or staged changes stop the exporter.
+Git history retains private content even after a later deletion. Markdown
+and Git preserve visible files only. Use the portable archive for a
+recoverable replica with editing history.
 
 ## Agent commands
 
@@ -115,13 +190,12 @@ credentials belong in settings. A client chooses when to apply them.
 
 ## Pair a second local origin
 
-The static app needs no token. To authorize a second browser origin on this
-computer, create a private random token file outside the build. The following
-command refuses to replace an existing file. Run it after the first startup
-has created the private directory.
+The static app needs no token. Create a random key once. The command prints
+the hub ID and private filename, never the key. It refuses to overwrite a key.
+Use `pair --token-file PATH` for a replacement, then restart with that path.
 
 ```sh
-bun -e 'import {randomBytes} from "node:crypto"; import {writeFileSync} from "node:fs"; writeFileSync(process.env.DAMAI_HOME + "/pair-token", randomBytes(32).toString("hex"), {flag:"wx",mode:0o600})'
+bun run damai pair
 bun run damai serve --port 4277 --allow-origin http://127.0.0.1:5277 --token-file "$DAMAI_HOME/pair-token"
 ```
 
@@ -138,15 +212,26 @@ a previous web connection automatically. Fieldwork stays local. Journal has
 [its own pairing and backup](JOURNAL.md). The Notes hub can read the whole
 paired vault including Trash, previous versions and attachments.
 
-1. Use the private token file described above and start the hub with
-   `--allow-origin https://notes.damai.invalid --token-file "$DAMAI_HOME/pair-token"`.
-   The allowlisted value identifies the native client. It is not the server address.
-2. The hub only listens on loopback. On a phone you need a trusted private
-   HTTPS endpoint forwarding `/api/` to that listener. Keep the upstream
-   loopback Host header, require the native Origin and bearer token, and
-   reject unauthenticated requests before forwarding. Do not expose the
-   loopback server's same-origin browser route. HTTP loopback is for local
-   development, including the simulator.
+1. Use `bun run damai pair` once, then start a separate loopback listener.
+   The default API-only client origin is `https://notes.damai.invalid` and
+   the default token file is `$DAMAI_HOME/pair-token`. Supplying
+   `--allow-origin` replaces the default list. Specify each trusted client.
+   The ordinary local app can keep running on 4277.
+
+   ```sh
+   bun run damai serve --api-only --port 4279
+   ```
+
+2. A phone needs a trusted private HTTPS endpoint forwarding requests to
+   that listener. Tailscale Serve on a private tailnet or Cloudflare Tunnel
+   with Access can provide the route. Configure identity and network policy
+   separately. Preserve the client Origin and Authorization headers. Use
+   the loopback Host upstream, or add `--proxy-origin https://mac.example`
+   to allow the exact public Host on this API-only listener. This option does
+   not configure a proxy. The listener still binds only to 127.0.0.1 and
+   requires the allowed origin and bearer key even for same-origin requests.
+   It serves no static files or live selections. Never forward the regular
+   browser listener. HTTP loopback is for local development and the simulator.
 3. Open a personal vault, choose **Sync Notes…**, enter the HTTPS origin
    and key, then choose **Review connection…**. Verify the address and hub
    ID before confirming. To mirror an existing hub, start with an empty
@@ -162,6 +247,9 @@ alongside its local text and Loro snapshot. An edit clears that receipt
 atomically. A delayed upload response cannot clear a newer revision.
 Incoming files are checked against their length and SHA-256 before
 publishing the note. A pull cursor advances only after the page is durable.
+
+Portable restores always have a fresh identity. The following caveat applies
+only when manually restoring a raw copy of the SQLite directory.
 
 After restoring an older hub backup, make an independent copy first. The
 server rejects a cursor ahead of its highest sequence. A restored database
@@ -201,6 +289,8 @@ Run from the repository root with the pinned Node version. A failing test
 prints its seed. Specify that seed to run the same schedule again.
 
 ```sh
+DAMAI_HUB_SEED=7 DAMAI_HUB_CASES=64 bun apps/damai/tests/hub-portable-fixture.ts
+bun apps/damai/scripts/hub-bench.ts
 DAMAI_NATIVE_SEED=13 bun run heavy bun run test:damai tests/native-dst.test.ts
 DAMAI_NATIVE_EDITS_SEED=72611 bun run heavy bun run test:damai tests/native-edits.test.ts
 DAMAI_MODEL_SEED=45 bun run heavy bun run test:damai tests/reconcile-model.test.ts
@@ -211,6 +301,20 @@ DAMAI_PRESENCE_SEED=5209 bun run heavy bun run test:damai tests/presence-dst.tes
 DAMAI_TRANSPORT_SEED=263 bun run heavy bun run test:damai tests/transport-dst.test.ts
 DAMAI_JOURNAL_SEED=1330 bun run heavy bun run test:damai tests/journal-dst.test.ts
 ```
+
+The portable fixture exercises 32 steps per seed, including restarts,
+rename, trash, restore, edit and replay. It also checks truncated and mutated
+archives, Git staging conflicts, unowned files and browser interoperability.
+The benchmark prints individual samples and medians for a synthetic
+1,000-note vault with a 4 MiB attachment. Set `DAMAI_BENCH_NOTES` to change
+the count. Neither command opens a real vault.
+
+On macOS arm64 with Bun 1.3.5, alternating the old per-frame reads and
+writes with a 128 KiB buffer on 1,000 synthetic 1.7 KB notes and a 4 MiB
+attachment reduced median backup plus verification from 74.76 to 43.76 ms.
+The measurements used 14 pairs after two warmups with concurrent machine
+load. Both versions produced byte-identical archives. The buffer leaves
+large asset payloads separate.
 
 After an [iOS build](native/README.md#build-locally), use the same
 output directory to run the Swift tests, including the seeded Unicode

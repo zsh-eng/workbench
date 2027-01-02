@@ -286,7 +286,7 @@ export function Inspector({ c, state }: { c: Controller; state: State }) {
                     </div>
                   ))}
               </dl>
-              {!entry.asset && (
+              {!entry.asset && c.w.vault.replica && (
                 <Button xstyle={[s.gap, mobile && s.history]} onClick={() => c.run("note.history")}>
                   <History size={mobile ? 20 : 15} aria-hidden />
                   Version history

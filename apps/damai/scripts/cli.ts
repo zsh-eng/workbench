@@ -1,3 +1,6 @@
+import { randomBytes } from "node:crypto";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { VaultIndex } from "../src/search";
 import {
@@ -10,12 +13,14 @@ import {
 } from "../src/vault/records";
 import type { Entry } from "../src/vault/types";
 import { digest, HubStore, maxPush, Problem, type Stored } from "./hub-db";
+import { backup, outputPath, restoreBackup, verifyBackup } from "./hub-backup";
+import { mirror } from "./hub-mirror";
 import { serveHub } from "./hub";
 import { patchEdits } from "./patch";
 import { agentHint, announce, identity } from "./agent-ipc";
 
 const usage =
-  "bun run damai <serve|list|read|search|links|new|patch|append|cursor|rename|trash|restore|config> --home DIR. See apps/damai/HUB.md.";
+  "bun run damai <serve|pair|backup|verify-backup|restore-backup|mirror|list|read|search|links|new|patch|append|cursor|rename|trash|restore|config> --home DIR. See apps/damai/HUB.md.";
 const fail = (message: string): never => {
   throw new Problem(400, message);
 };
@@ -40,6 +45,10 @@ function parse() {
         limit: string,
         "allow-origin": { ...string, multiple: true },
         "token-file": string,
+        "api-only": flag,
+        "proxy-origin": string,
+        git: flag,
+        watch: flag,
         "if-revision": string,
         "expected-digest": string,
         text: string,
@@ -265,7 +274,12 @@ async function main() {
   const [command] = args;
   const guards = "if-revision expected-digest agent session port";
   const allowed: Record<string, string> = {
-    serve: "port token-file allow-origin",
+    serve: "port token-file allow-origin api-only proxy-origin",
+    pair: "token-file",
+    backup: "",
+    "verify-backup": "",
+    "restore-backup": "",
+    mirror: "watch git",
     list: "all",
     read: "",
     links: "",
@@ -284,28 +298,38 @@ async function main() {
   if (Object.keys(opts).some((k) => !fields.has(k)))
     return fail("Unexpected option for this command.");
   const home = opts.home ?? process.env.DAMAI_HOME;
-  if (!home?.trim()) return fail("Choose a private --home DIR or set DAMAI_HOME.");
+
   if (
     command !== "search" &&
-    args.length !== (command === "rename" ? 3 : ["serve", "list"].includes(command) ? 1 : 2)
+    args.length !== (command === "rename" ? 3 : ["serve", "list", "pair"].includes(command) ? 1 : 2)
   )
     return fail(usage);
+  if (command === "verify-backup") return console.log(JSON.stringify(await verifyBackup(args[1]!)));
+  if (!home?.trim()) return fail("Choose a private --home DIR or set DAMAI_HOME.");
+  if (command === "restore-backup")
+    return console.log(JSON.stringify(await restoreBackup(args[1]!, home)));
+  if ((command === "backup" || command === "mirror") && !existsSync(join(home, "damai.sqlite")))
+    return fail("Choose an existing hub to export.");
   if (command === "serve") {
     const port = Number(opts.port ?? 4277);
     if (!Number.isInteger(port) || port < 0 || port > 65535) return fail("Invalid loopback port.");
     const server = serveHub({
       home,
       port,
-      allowedOrigins: opts["allow-origin"],
-      tokenFile: opts["token-file"],
+      apiOnly: opts["api-only"],
+      proxyOrigin: opts["proxy-origin"],
+      allowedOrigins:
+        opts["allow-origin"] ?? (opts["api-only"] ? ["https://notes.damai.invalid"] : undefined),
+      tokenFile: opts["token-file"] ?? (opts["api-only"] ? join(home, "pair-token") : undefined),
     });
     const available = await server.presence;
     console.log(
       JSON.stringify({
         url: server.url,
         hub: server.hub,
-        presence: available ? "available" : "unavailable",
-        presenceHint: available ? undefined : agentHint,
+        apiOnly: !!opts["api-only"],
+        presence: opts["api-only"] ? "disabled" : available ? "available" : "unavailable",
+        presenceHint: available || opts["api-only"] ? undefined : agentHint,
       }),
     );
     const stop = () => {
@@ -317,6 +341,41 @@ async function main() {
   }
   const db = new HubStore(home);
   try {
+    if (command === "pair") {
+      const tokenFile = outputPath(opts["token-file"] ?? join(home, "pair-token"));
+      if (existsSync(tokenFile))
+        throw new Problem(
+          409,
+          "Pairing key already exists. Use a different --token-file for rotation.",
+        );
+      writeFileSync(tokenFile, randomBytes(32).toString("hex"), {
+        flag: "wx",
+        mode: 0o600,
+        flush: true,
+      });
+      return console.log(JSON.stringify({ hub: db.hub, tokenFile }));
+    }
+    if (command === "backup") return console.log(JSON.stringify(await backup(db, args[1]!)));
+    if (command === "mirror") {
+      let previous: number | undefined;
+      let stopped = false;
+      const stop = () => {
+        stopped = true;
+      };
+      if (opts.watch) {
+        process.once("SIGINT", stop);
+        process.once("SIGTERM", stop);
+      }
+      do {
+        if (db.head() !== previous) {
+          const result = mirror(db, args[1]!, opts.git);
+          console.log(JSON.stringify(result));
+          previous = result.cursor;
+        }
+        if (opts.watch && !stopped) await Bun.sleep(1500);
+      } while (opts.watch && !stopped);
+      return;
+    }
     console.log(JSON.stringify(await run(db, args, opts)));
   } finally {
     db.close();

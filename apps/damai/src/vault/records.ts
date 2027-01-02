@@ -1,5 +1,5 @@
 import { reconcileText } from "@workbench/markdown-editor/reconcile";
-import type { Cursor, LoroDoc } from "loro-crdt/web";
+import type { Cursor, LoroDoc, VersionVector } from "loro-crdt/web";
 import { z } from "zod/mini";
 import type { Entry, Stamp } from "./types";
 
@@ -144,6 +144,7 @@ async function engine() {
     return (await import("loro-crdt/nodejs")) as unknown as {
       LoroDoc: typeof LoroDoc;
       Cursor: typeof Cursor;
+      VersionVector: typeof VersionVector;
     };
 
   // Resolve only in Vite. The CLI and server run this same file directly
@@ -158,7 +159,7 @@ async function engine() {
   }
 }
 let loading: ReturnType<typeof engine> | undefined;
-function unpack(data: string) {
+export function unpack(data: string) {
   // Avoid the iterator's intermediate array of one value per byte when
   // opening a large snapshot in an editor or a separate preview worker.
   const binary = atob(data);
@@ -166,7 +167,7 @@ function unpack(data: string) {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 }
-function pack(data: Uint8Array) {
+export function pack(data: Uint8Array) {
   const chunks: string[] = [];
   for (let i = 0; i < data.length; i += 8192)
     chunks.push(String.fromCharCode(...data.subarray(i, i + 8192)));
@@ -191,11 +192,11 @@ export async function initialPeer(id: string, text: string) {
 
 export async function openNote(a: Pick<Entry, "kind" | "id" | "text" | "snapshot">) {
   if (a.kind !== "note") throw Error("Expected a note.");
-  const { LoroDoc: Document, Cursor } = await (loading ??= engine().catch((error: unknown) => {
+  const bindings = await (loading ??= engine().catch((error: unknown) => {
     loading = undefined;
     throw error;
   }));
-  const doc = new Document();
+  const doc = new bindings.LoroDoc();
   const text = doc.getText("markdown");
   try {
     if (a.snapshot) {
@@ -219,8 +220,11 @@ export async function openNote(a: Pick<Entry, "kind" | "id" | "text" | "snapshot
   return {
     doc,
     text,
+    decodeVersion(value: string) {
+      return bindings.VersionVector.decode(unpack(value));
+    },
     decodeCursor(value: string) {
-      return Cursor.decode(unpack(value));
+      return bindings.Cursor.decode(unpack(value));
     },
     close() {
       text.free();
@@ -228,10 +232,14 @@ export async function openNote(a: Pick<Entry, "kind" | "id" | "text" | "snapshot
     },
   };
 }
-export async function validateEntry(data: unknown): Promise<Entry> {
+export function parseMetadata(data: unknown) {
   const a = record.parse(data);
   validPath(a.path, true);
   if ((a.kind === "note") !== isNotePath(a.path)) throw Error("Unexpected file type.");
+  return a;
+}
+export async function validateEntry(data: unknown): Promise<Entry> {
+  const a = parseMetadata(data);
   if (a.kind === "asset") {
     if (!a.asset || a.text || a.snapshot !== undefined || a.encoding)
       throw Error("Invalid attachment.");

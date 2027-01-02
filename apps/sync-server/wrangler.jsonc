@@ -19,11 +19,18 @@
     { "name": "WRITE_RATE", "namespace_id": "7135891", "simple": { "limit": 120, "period": 60 } }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "SYNC_NOTIFIER", "class_name": "SyncNotifier" }],
+    "bindings": [
+      { "name": "SYNC_NOTIFIER", "class_name": "SyncNotifier" },
+      { "name": "DAMAI_VAULTS", "class_name": "DamaiVault" }
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SyncNotifier"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SyncNotifier"] },
+    { "tag": "v2", "new_sqlite_classes": ["DamaiVault"] }
+  ],
   "vars": {
     "BASE_URL": "http://localhost:8792",
+    "DAMAI_ORIGINS": "http://localhost:5277",
     "APP_ORIGINS": "http://localhost:5175,http://localhost:5180,http://localhost:5186,http://localhost:5291",
     "BETTER_AUTH_SECRET": "local-only-shared-sync-development-secret-2026",
     "LOCAL_DEVELOPMENT": "true",

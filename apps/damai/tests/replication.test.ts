@@ -463,3 +463,31 @@ for (const seed of [9, 731, 5209]) {
     },
   );
 }
+
+it("follows other windows pairing, unpairing and moving to another hosted account", async () => {
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { setTimeout: () => 0 }));
+  vi.stubGlobal("document", new EventTarget());
+  vi.stubGlobal("sessionStorage", { removeItem: () => {} });
+  const a = await Vault.open(crypto.randomUUID()),
+    b = await Vault.open(a.key);
+  open.add(a);
+  open.add(b);
+  const client = new Sync(a);
+  try {
+    await client.init();
+    const attach = (userId: string) =>
+      b.connect({ id: userId, label: userId, hosted: { userId, slug: "demo" } }, pair.origin);
+    const one = await attach("first");
+    await vi.waitFor(() =>
+      expect(client.snapshot()).toMatchObject({ phase: "locked", binding: one }),
+    );
+    await b.disconnect(one.generation);
+    await vi.waitFor(() => expect(client.snapshot()).toEqual({ phase: "private" }));
+    const next = await attach("second");
+    await vi.waitFor(() =>
+      expect(client.snapshot()).toMatchObject({ phase: "locked", binding: next }),
+    );
+  } finally {
+    client.destroy();
+  }
+});

@@ -1,3 +1,4 @@
+import type { VaultBackend } from "./backend";
 import {
   dependencyFolder,
   directory,
@@ -11,7 +12,6 @@ import {
 } from "./records";
 import { PathConflict, PathIndex } from "./paths";
 import type { Entry } from "./types";
-import type { Vault } from "./store";
 
 interface Native {
   platform: "ios" | "macos" | "android";
@@ -144,7 +144,7 @@ export function encodeNote(note: Entry) {
   return new TextEncoder().encode((bom ? "\ufeff" : "") + body);
 }
 export async function importInto(
-  vault: Vault,
+  vault: VaultBackend,
   source: AsyncIterable<File[]>,
   {
     parent = "",
@@ -266,7 +266,7 @@ export async function importInto(
     result.first ??= vault.byPath(single)?.id;
   return result;
 }
-export async function fileBlob(vault: Vault, entry: Entry) {
+export async function fileBlob(vault: VaultBackend, entry: Entry) {
   if (entry.asset) {
     const blob = await vault.object(entry.asset.digest);
     if (!blob || blob.size !== entry.asset.size)
@@ -299,7 +299,7 @@ function restoreIssue(entry: Entry, bytes: number) {
 /** ZIP32 STORE. Keep blob slices as file data, frame headers and checksums
  * without retaining another giant contiguous JS buffer. */
 export async function zipVault(
-  vault: Vault,
+  vault: VaultBackend,
   progress?: (done: number, total: number) => void,
   signal?: AbortSignal,
   warn?: (message: string) => void,

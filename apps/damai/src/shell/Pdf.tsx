@@ -1,3 +1,4 @@
+import type { VaultBackend } from "../vault/backend";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -15,7 +16,7 @@ import { android } from "../design/platform";
 import { Material, type MaterialName } from "../design/Material";
 import { Icon, ui } from "../design/ui";
 import { fileBlob } from "../vault/transfer";
-import type { Vault } from "../vault/store";
+
 import type { Entry } from "../vault/types";
 import { paintPage } from "./pdfPaint";
 import {
@@ -106,7 +107,7 @@ const s = stylex.create({
 
 type Props = {
   entry: Entry;
-  vault: Vault;
+  vault: VaultBackend;
   positions: PdfPositions;
   pane: string;
   tab: string;

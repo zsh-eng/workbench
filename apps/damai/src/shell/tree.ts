@@ -5,13 +5,11 @@ type Item = { path: string; name: string; depth: number; file?: string };
 export type Row = Item & { position: number; siblings: number };
 type Folder = { folders: Map<string, Folder>; rows: Item[]; path: string };
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-export function tree(entries: Iterable<Entry>) {
+export function tree(entries: Iterable<Entry>, empty: readonly string[] = []) {
   const root: Folder = { folders: new Map(), rows: [], path: "" };
-  for (const { deleted, path, id } of entries) {
-    if (deleted) continue;
-    const segments = path.split("/");
+  function directory(segments: string[], length: number) {
     let node = root;
-    for (let i = 0; i < segments.length - 1; i++) {
+    for (let i = 0; i < length; i++) {
       const name = segments[i];
       let next = node.folders.get(name);
       if (!next) {
@@ -20,6 +18,16 @@ export function tree(entries: Iterable<Entry>) {
       }
       node = next;
     }
+    return node;
+  }
+  for (const path of empty) {
+    const parts = path.split("/");
+    directory(parts, parts.length);
+  }
+  for (const { deleted, path, id } of entries) {
+    if (deleted) continue;
+    const segments = path.split("/");
+    const node = directory(segments, segments.length - 1);
     node.rows.push({ path, name: displayName(path), depth: segments.length - 1, file: id });
   }
   function sort(node: Folder) {

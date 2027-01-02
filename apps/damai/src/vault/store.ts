@@ -1,3 +1,4 @@
+import type { RestorePoint } from "./archive-format";
 import { Departures, matchesEdits } from "./departure";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { ImageFrames, readFrame, type Frame } from "./imageFrames";
@@ -27,7 +28,6 @@ export function advanceDraft(draft: Draft, token: string, base: Entry): Draft {
   const edits = draft.after?.token === token ? draft.after.edits : undefined;
   return { ...draft, base, edits, after: undefined };
 }
-type RestorePoint = { id: string; at: number; text: string };
 interface Schema extends DBSchema {
   entries: { key: string; value: Row };
   objects: { key: string; value: Blob | ArrayBuffer };
@@ -42,7 +42,7 @@ export class StaleFile extends Error {
     super("A related file changed. Try again.");
   }
 }
-type Commit = {
+export type Commit = {
   /** Text offsets in a rename and the base used for crash recovery must
    * still be current under the same lock as the writes they authorize. */
   unchanged?: readonly Entry[];
@@ -56,6 +56,8 @@ type Commit = {
   origin?: "local" | "pull";
   files?: ReadonlyMap<string, Blob>;
   /** Compare-and-swap prevents a merge from advancing another hub's cursor. */
+  // Only provided by the archive reader when creating a fresh copy.
+  checkpoints?: readonly RestorePoint[];
   position?: { generation: string; before: number; after: number };
 };
 export type Listener = (items: readonly Entry[], local: boolean) => void;
@@ -72,11 +74,19 @@ function mismatched() {
 }
 
 export class Vault {
+  get replica() {
+    return this;
+  }
   readonly actor = crypto.randomUUID();
   readonly entries = new Map<string, Entry>();
   private revisions = new Map<string, number>();
   private listeners = new Set<Listener>();
   private channel?: BroadcastChannel;
+  private bindingListeners = new Set<() => void>();
+  onBinding(fn: () => void) {
+    this.bindingListeners.add(fn);
+    return () => this.bindingListeners.delete(fn);
+  }
   readonly images = new ImageFrames();
   private paths = new PathIndex();
   private pathsVersion = 0;
@@ -109,6 +119,7 @@ export class Vault {
     if (typeof BroadcastChannel !== "undefined") {
       vault.channel = new BroadcastChannel(name);
       vault.channel.onmessage = (e) => {
+        if (e.data === "binding") for (const listener of vault.bindingListeners) listener();
         if (Array.isArray(e.data)) void vault.refresh(e.data).catch(onError);
       };
     }
@@ -119,6 +130,7 @@ export class Vault {
     this.departures.close();
     this.channel?.close();
     this.listeners.clear();
+    this.bindingListeners.clear();
     this.db.close();
   }
   subscribe(listener: Listener) {
@@ -126,6 +138,16 @@ export class Vault {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+  // Snapshot the complete manifest, including Trash, in one readonly
+  // transaction. Assets are immutable and can be read afterwards.
+  async exportRows() {
+    const tx = this.db.transaction(["entries", "history"]);
+    const [rows, checkpoints] = await Promise.all([
+      tx.objectStore("entries").getAll(),
+      tx.objectStore("history").getAll(),
+    ]);
+    return { rows: rows.map((row) => row.entry), checkpoints };
   }
   live() {
     return [...this.entries.values()].filter((e) => !e.deleted);
@@ -224,6 +246,7 @@ export class Vault {
     for (const id of await tx.objectStore("entries").getAllKeys())
       void queue.put({ id, token: crypto.randomUUID() }, id);
     await tx.done;
+    this.channel?.postMessage("binding");
     return binding;
   }
   async disconnect(generation: string) {
@@ -232,6 +255,7 @@ export class Vault {
     if (prior?.generation !== generation) throw mismatched();
     await tx.store.delete(slot);
     await tx.done;
+    this.channel?.postMessage("binding");
   }
   async queued(generation: string, limit = 96, after?: string) {
     const tx = this.db.transaction(["meta", "entries", "pending"]);
@@ -255,13 +279,24 @@ export class Vault {
   count() {
     return this.db.count("pending");
   }
-  async acknowledge(generation: string, receipts: (Pending & { entry?: Entry })[]) {
+  async acknowledge(
+    generation: string,
+    receipts: (Pending & {
+      entry?: Entry;
+      metadata?: { set: string; value: unknown; remove: string };
+    })[],
+  ) {
     const tx = this.db.transaction(["meta", "pending"], "readwrite");
     const current = (await tx.objectStore("meta").get(slot)) as Binding | undefined;
     if (current?.generation !== generation) throw mismatched();
     const pending = tx.objectStore("pending");
     await Promise.all(
-      receipts.map(async ({ id, token, entry }) => {
+      receipts.map(async ({ id, token, entry, metadata }) => {
+        if (metadata) {
+          const meta = tx.objectStore("meta");
+          await meta.put(metadata.value, metadata.set);
+          await meta.delete(metadata.remove);
+        }
         if (entry?.asset)
           await tx.objectStore("meta").put(generation, confirmedFile(entry.asset.digest));
         if ((await pending.get(id))?.token === token) await pending.delete(id);
@@ -558,6 +593,8 @@ export class Vault {
       const versions = await Promise.all(
         changed.map(({ entry }) => history.getAllKeys(historyRange(entry.id))),
       );
+      if (opts.checkpoints && (opts.origin !== "pull" || (await entries.count())))
+        throw Error("Restore requires a fresh vault.");
       if (opts.restore) {
         // Another tab may have journaled a keystroke without advancing
         // the entry revision yet. Check it under the same write lock.
@@ -569,6 +606,8 @@ export class Vault {
       // Abort explicitly if e.g. a browser refuses to clone a large Blob.
       const pending: Promise<unknown>[] = [];
       try {
+        for (const point of opts.checkpoints ?? [])
+          pending.push(history.add(point, [point.id, point.at]));
         if (moved.length) pending.push(meta.put(priorVersion + 1, pathsVersion));
         // This also covers undo to the last saved text (no row update).
         // A blocked removeItem must not revive a discarded earlier edit.

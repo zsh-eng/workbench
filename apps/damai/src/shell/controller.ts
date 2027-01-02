@@ -87,8 +87,12 @@ export class Controller extends Files {
     const id = file ?? (cmd.needs && cmd.id.startsWith("note.") ? treeFile : undefined);
     return id === undefined ? this.w.current : this.w.vault.entries.get(id);
   }
+  available(id: string) {
+    return !!this.w.vault.replica || !["note.history", "note.recover"].includes(id);
+  }
   list(target?: string) {
     return commands.flatMap((cmd) => {
+      if (!this.available(cmd.id)) return [];
       const entry = this.commandEntry(cmd, target);
       if (cmd.needs && (!entry || entry.deleted || (cmd.needs === "note" && entry.kind !== "note")))
         return [];
@@ -362,6 +366,7 @@ export class Controller extends Files {
       if (id === "note.new") window.dispatchEvent(new Event("damai:journal-document"));
       return;
     }
+    if (!this.available(id)) return;
     const cmd = registry.get(id);
     if (!cmd) return;
     const treeFile = this.treeFile;

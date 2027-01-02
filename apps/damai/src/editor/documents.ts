@@ -1,3 +1,4 @@
+import type { VaultBackend } from "../vault/backend";
 import { Annotation, type ChangeDesc, ChangeSet, Text, Transaction } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
@@ -8,7 +9,7 @@ import {
   incomingEdits,
   newNote,
 } from "../vault/records";
-import { advanceDraft, StaleFile, type Draft, type Vault } from "../vault/store";
+import { advanceDraft, StaleFile, type Draft } from "../vault/store";
 import type { Entry } from "../vault/types";
 import { WriterClient, type Writer } from "./writer";
 
@@ -72,10 +73,10 @@ export class Buffer {
   private timer?: ReturnType<typeof setTimeout>;
   private deadline?: ReturnType<typeof setTimeout>;
   private composing = new Set<EditorView>();
-  private pendingIO?: Promise<IDBValidKey>;
+  private pendingIO?: Promise<unknown>;
   private journalError?: unknown;
   constructor(
-    private vault: Vault,
+    private vault: VaultBackend,
     entry: Entry,
     private write: Writer,
     private problem: Problems,
@@ -117,7 +118,7 @@ export class Buffer {
   }
   attach(view: EditorView) {
     this.views.add(view);
-    this.unobserve ??= this.vault.observeText(this.base.id, () =>
+    this.unobserve ??= this.vault.observeText?.(this.base.id, () =>
       this.busy ? undefined : this.base,
     );
     let settling: ReturnType<typeof setTimeout> | undefined;
@@ -190,6 +191,7 @@ export class Buffer {
     const after = this.following;
     if (after) after.edits = after.edits.composeDesc(delta);
     const draft = (this.draft = {
+      ...(this.draft?.separate ? { separate: true } : {}),
       actor: this.vault.actor,
       order: this.vault.nextDraftOrder(),
       id: this.base.id,
@@ -238,7 +240,7 @@ export class Buffer {
     const latest = this.vault.entries.get(this.base.id);
     if (!latest || latest === this.base) return;
     const edits =
-      this.merged?.latest === latest ? this.merged.edits : this.vault.editsFrom(this.base);
+      this.merged?.latest === latest ? this.merged.edits : this.vault.editsFrom?.(this.base);
     this.merged = undefined;
     // Replacing a line with the same text assigns new Loro character
     // IDs. Open views must map unseen edits and undo across it too.
@@ -274,14 +276,14 @@ export class Buffer {
     this.checkpoint = (async () => {
       const entry = await this.write(draft);
       await pending?.catch(() => undefined);
-      await this.vault.commit([entry], { derivedFrom: this.base, draft });
+      const [saved] = await this.vault.commit([entry], { derivedFrom: this.base, draft });
       // A pull may finish while the editor waits for its checkpoint or
       // maps the merge. Use the current row and retry only the mapping.
       // Parked views still need the precise delta between concurrent edits.
       // A single prefix/suffix diff can erase an undo event in that gap.
       while (this.unobserve && this.draft === draft) {
         const latest = this.vault.entries.get(entry.id);
-        if (!latest || latest.snapshot === entry.snapshot || this.vault.editsFrom(entry)) break;
+        if (!latest || latest.snapshot === entry.snapshot || this.vault.editsFrom?.(entry)) break;
         const edits = await incomingEdits(entry, latest).catch(() => undefined);
         if (this.vault.entries.get(entry.id) !== latest) continue;
         if (edits?.length && this.draft === draft) this.merged = { latest, edits };
@@ -295,6 +297,9 @@ export class Buffer {
         this.edits = undefined;
       } else if (this.draft) {
         this.draft = advanceDraft(this.draft, draft.token, entry);
+        // If a folder conflict forked this draft, later keystrokes still
+        // belong to the local text. They cannot edit the external original.
+        if (saved && saved.id !== entry.id) this.draft.separate = true;
         this.edits = following.edits;
       }
       this.changedBase();
@@ -336,9 +341,9 @@ export class Documents {
   private retryDelay = 1000;
   private retryRecovery = false;
   constructor(
-    private vault: Vault,
+    private vault: VaultBackend,
     private problem: Problems,
-    private write: Writer = this.writer.write,
+    private write: Writer = vault.writeDraft ?? this.writer.write,
   ) {
     this.release = vault.subscribe((items) => {
       for (const item of items) this.buffers.get(item.id)?.accept();
@@ -454,7 +459,10 @@ export class Documents {
           draft.edits?.length &&
           draft.base.text === draft.text &&
           latest?.text === draft.text;
-        if (latest && (exact || latest.text === draft.text)) {
+        if (
+          latest &&
+          (exact || (latest.text === draft.text && (!latest.deleted || !draft.separate)))
+        ) {
           const entry = exact || moved ? await this.write(draft) : latest;
           try {
             if ((await this.vault.commit([entry], { ...options, unchanged: [latest] })).length)
