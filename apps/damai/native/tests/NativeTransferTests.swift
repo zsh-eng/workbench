@@ -73,6 +73,35 @@ enum NativeTransferTests {
                 fatalError("Accepted invalid destination")
             } catch is NativeVault.Problem {}
         }
+        for (original, typed, expected) in [
+            ("foo.md", "Renamed", "Renamed.md"),
+            ("foo.md", "Renamed.md", "Renamed.md"),
+            ("foo.MD", "Renamed.md", "Renamed.MD"),
+            ("foo.markdown", "Two.parts", "Two.parts.markdown"),
+            ("foo.txt", "Renamed", "Renamed.txt")
+        ] {
+            var note = moved
+            note.path = "Research/" + original
+            let updated = try note.renamedPath(typed)
+            precondition(updated == "Research/" + expected)
+        }
+        for invalid in ["", " ", ".secret", "Nested/Title", "Nested\\Title", "../foo"] {
+            do {
+                _ = try moved.renamedPath(invalid)
+                fatalError("Title escaped its folder")
+            } catch is NativeVault.Problem {}
+        }
+        _ = try await restarted.create(path: "Research/Taken.md")
+        do {
+            _ = try await restarted.update(moved, path: moved.renamedPath("Taken"))
+            fatalError("Overwrote an existing filename")
+        } catch is NativeVault.Problem {}
+        let renamedNote = try await restarted.update(moved, path: moved.renamedPath("Renamed"))
+        precondition(renamedNote.id == moved.id && renamedNote.text == moved.text && renamedNote.path == "Research/Renamed.md")
+        do {
+            _ = try await restarted.update(moved, path: "Elsewhere/foo.md")
+            fatalError("Moved a stale version")
+        } catch is NativeVault.Problem {}
         let renamed = try await restarted.renameVault("Two", id: profile)
         precondition(renamed.active == profile && renamed.profiles.last?.name == "Two")
         try await restarted.beginSync(profile: profile)

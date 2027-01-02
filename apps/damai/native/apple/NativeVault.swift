@@ -35,6 +35,22 @@ struct NativeNote: Codable, Sendable {
 
     var title: String { (path as NSString).lastPathComponent.removingNoteSuffix }
     var folder: String { (path as NSString).deletingLastPathComponent }
+    // The toolbar edits the same extension-free title that the reader
+    // shows. Preserve the original suffix, including its case, on disk.
+    func renamedPath(_ input: String) throws -> String {
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.contains("/"), !name.contains("\\"),
+              !name.hasPrefix("."), !name.hasSuffix(".") else {
+            throw NativeVault.Problem("Enter a filename. Use Move to change folders.")
+        }
+        let prefix = folder.isEmpty ? "" : folder + "/"
+        if asset != nil { return prefix + name }
+        let suffix = "." + (path as NSString).pathExtension
+        let stem = name.lowercased().hasSuffix(suffix.lowercased()) && name != title
+            ? String(name.dropLast(suffix.count)) : name
+        return prefix + stem + suffix
+    }
+
     var exported: Data {
         let endings = snapshot == nil ? Array((encoding?.endings ?? "").utf8) : []
         let style: UInt8 = encoding?.eol == "crlf" ? 49 : encoding?.eol == "cr" ? 50 : 48
