@@ -720,7 +720,6 @@ export default function MedV2App() {
           onNotice={setStatusNotice}
           onNewThreadInRepo={begin}
           onOpenPulls={() => openPage("pulls")}
-          onOpenPalette={() => openPalette(undefined)}
           rightSidebarOpen={rightSidebarOpen}
           onRightSidebarOpenChange={changeRightSidebar}
           workspace={threadShown ? workspaceControls : undefined}

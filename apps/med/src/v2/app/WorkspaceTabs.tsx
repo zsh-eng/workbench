@@ -175,7 +175,7 @@ export function WorkspaceTabs({ workspace, id }: { workspace: WorkspaceControls;
             <div
               role="presentation"
               key={tab.id}
-              {...stylex.props(styles.cell, selected && tabs.length > 1 && styles.current)}
+              {...stylex.props(styles.cell, selected && styles.current)}
             >
               <button
                 type="button"
@@ -274,7 +274,8 @@ const styles = stylex.create({
     backgroundColor: { default: "transparent", ":hover": tokens.fill },
   },
   current: {
-    backgroundColor: { default: tokens.fill, ":hover": tokens.fillStrong },
+    backgroundColor: { default: tokens.selected, ":hover": tokens.selected },
+    boxShadow: `inset 0 -2px 0 ${tokens.accent}`,
   },
   tab: {
     flex: "1",

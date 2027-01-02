@@ -46,12 +46,36 @@ export async function workspace({ page, row, check, out, world, origin }) {
   };
   const reviewType = await page.locator('[data-slot="review-file"] h1').first().evaluate(titleType);
   const width = (await side.boundingBox()).width;
+  const checkSelection = async (label) => {
+    check(
+      label,
+      await tabs.evaluateAll((nodes) => {
+        const marked = nodes.filter(
+          (tab) => getComputedStyle(tab.parentElement).boxShadow !== "none",
+        );
+        const selected = nodes.filter((tab) => tab.getAttribute("aria-selected") === "true");
+        return selected.length === 1 && marked.length === 1 && marked[0] === selected[0];
+      }),
+    );
+  };
+  await checkSelection("the first tab has a selection marker");
   await shot("one");
   await key("Alt+2");
   await tab("Changes").waitFor();
   await openFile("stations.ts");
   await page.locator('[data-slot="file-reader"] [data-line]').first().waitFor();
+  await tab("Changes").hover();
+  await checkSelection("hover leaves the marker on the selected tab");
   await shot("code");
+  check(
+    "the toolbar omits the palette button",
+    (await button("Open command palette").count()) === 0,
+  );
+  await key("Meta+k");
+  const commands = page.getByRole("dialog", { name: "Commands" });
+  await commands.waitFor();
+  await key("Escape");
+  await commands.waitFor({ state: "hidden" });
   check(
     "TypeScript tab uses a mounted file symbol",
     await tab("stations.ts").evaluate((node) => {
@@ -186,6 +210,7 @@ export async function workspace({ page, row, check, out, world, origin }) {
   await key("ArrowRight");
   await bar.locator('[data-kind="changes"][aria-selected="true"]').waitFor();
   check("keyboard selects the next tab", (await current.innerText()) === "Changes");
+  await checkSelection("the selection marker follows the arrow keys");
   await key("ArrowRight");
   await page.locator('[data-slot="file-reader"] [data-line]').first().waitFor();
   await key("ArrowRight");
@@ -232,6 +257,7 @@ export async function workspace({ page, row, check, out, world, origin }) {
   if (!(await bar.isVisible())) await key("Meta+Shift+b");
   await bar.waitFor();
   await page.locator('[data-slot="file-reader"] [data-line]').first().waitFor();
+  await checkSelection("the selected tab stays marked on a phone");
   await shot("compact");
   check("tabs fit the phone", await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   for (let i = 0; i < 4; i++) {
