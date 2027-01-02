@@ -839,8 +839,8 @@ final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSo
         var config = UIListContentConfiguration.subtitleCell()
         // Resolve expensive compatibility ranges only for visible titles.
         let mark = row.titleMatch.flatMap { JournalSnippet.messageRange(in: row.title, query: $0) }
-        if moving != nil {
-            config.image = UIImage(systemName: row.createFolder ? "folder.badge.plus" : "folder")
+        if row.createFolder {
+            config.image = UIImage(systemName: "folder.badge.plus")
             config.imageProperties.tintColor = .secondaryLabel
         }
         config.attributedText = marked(row.title, range: mark)

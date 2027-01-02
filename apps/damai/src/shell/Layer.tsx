@@ -7,13 +7,13 @@ import {
   FolderInput,
   ChevronLeft,
   ChevronRight,
-  Plus,
-  SlidersHorizontal,
-  type LucideIcon,
+  Columns2,
+  Rows2,
+  Trash2,
 } from "lucide-react";
 import { ReportActions, TransferReport } from "./TransferReport";
-import type { ApplePalette } from "../design/platform";
-import { ActionIcon } from "../design/ActionIcon";
+import { Material } from "../design/Material";
+import { android, type ApplePalette } from "../design/platform";
 import { d, t } from "../design/tokens.stylex";
 import { Keys, Label, ui } from "../design/ui";
 import { profiles, type Layer as LayerType, type State } from "./workspace";
@@ -78,6 +78,7 @@ const s = stylex.create({
     minWidth: 0,
     overscrollBehavior: "contain",
   },
+  paneMenu: { width: 256 },
   menuIcon: { color: t.muted },
   heading: {
     padding: "7px 8px 5px",
@@ -122,6 +123,14 @@ const s = stylex.create({
   },
 });
 type Action = Extract<LayerType, { type: "actions" }>;
+const menuIcons = new Map([
+  ["pane.right", Columns2],
+  ["pane.down", Rows2],
+  ["note.trash", Trash2],
+  ["back", ChevronLeft],
+  ["files", FilePlus2],
+  ["folder", FolderInput],
+]);
 function Menu({ c, menu }: { c: Controller; menu: Action }) {
   const mobile = c.w.state.mobile;
   const panel = useRef<HTMLDivElement>(null);
@@ -205,14 +214,10 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
   }, [menu, imports]);
   const { w } = c,
     entry = menu.id ? w.entry(menu.id) : w.current;
-  function item(
-    key: string,
-    Symbol: LucideIcon,
-    label: string,
-    run: () => void,
-    active = false,
-    shortcut?: string,
-  ) {
+  function item(key: string, label: string, run: () => void, active = false, shortcut?: string) {
+    // Keep diagrams for split direction, a warning for Trash, and navigation
+    // cues in the import picker. Other commands share one text column.
+    const Symbol = menuIcons.get(key);
     return (
       <button
         key={key}
@@ -231,13 +236,20 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
         tabIndex={-1}
         aria-haspopup={key === "imports" ? "menu" : undefined}
       >
-        {mobile ? (
-          <span {...stylex.props(s.iconPhone, key === "note.trash" && ui.danger)}>
-            <ActionIcon icon={Symbol} id={key} />
-          </span>
-        ) : (
-          <Symbol size={15} {...stylex.props(key !== "note.trash" && s.menuIcon)} />
-        )}
+        {Symbol &&
+          (mobile ? (
+            <span {...stylex.props(s.iconPhone)}>
+              {android && key === "note.trash" ? (
+                <Material name="delete" />
+              ) : android && key === "folder" ? (
+                <Material name="folder_open" />
+              ) : (
+                <Symbol size={20} strokeWidth={1.85} aria-hidden />
+              )}
+            </span>
+          ) : (
+            <Symbol size={15} aria-hidden {...stylex.props(key !== "note.trash" && s.menuIcon)} />
+          ))}
         <Label>{label}</Label>
         {key === "imports" ? (
           <ChevronRight size={16} />
@@ -276,7 +288,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
           ? "Edit note"
           : "Read only"
         : cmd.name;
-    return item(id, cmd.icon, name, () => c.run(id, entry?.id), false, c.key(id));
+    return item(id, name, () => c.run(id, entry?.id), false, c.key(id));
   };
   const separator = <div role="separator" {...stylex.props(ui.separator)} />;
   const heading = stylex.props(s.heading, ui.truncate);
@@ -285,10 +297,10 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
   if (imports) {
     children = (
       <>
-        {item("back", ChevronLeft, "Back", () => showImports(false))}
+        {item("back", "Back", () => showImports(false))}
         {separator}
-        {item("files", FilePlus2, "Add files", () => c.choose(false, false, menu.path))}
-        {item("folder", FolderInput, "Import folder", () => c.choose(true, false, menu.path))}
+        {item("files", "Add files", () => c.choose(false, false, menu.path))}
+        {item("folder", "Import folder", () => c.choose(true, false, menu.path))}
       </>
     );
   } else
@@ -309,7 +321,6 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
               vaults.map((p) =>
                 item(
                   p.id,
-                  SlidersHorizontal,
                   p.name,
                   () => {
                     if (w.profile.id !== p.id) void w.switch(p).catch(w.error);
@@ -319,9 +330,9 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
               )}
             {vaults.length > 6 && command("vault.switch")}
             {desktop
-              ? item("open", FolderInput, "Open folder…", () => c.run("vault.switch"))
-              : item("new", Plus, "New vault", () => c.run("vault.new"))}
-            {item("imports", FolderInput, "Import", () => showImports(true))}
+              ? item("open", "Open folder…", () => c.run("vault.switch"))
+              : item("new", "New vault", () => c.run("vault.new"))}
+            {item("imports", "Import", () => showImports(true))}
             {separator}
             {command("view.sync")}
             {command("view.settings")}
@@ -333,8 +344,8 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
         children = (
           <>
             <div {...heading}>{menu.path}</div>
-            {item("new", FilePlus2, "New note inside", () => c.ask("new", undefined, menu.path))}
-            {item("imports", FolderInput, "Import here", () => showImports(true))}
+            {item("new", "New note inside", () => c.ask("new", undefined, menu.path))}
+            {item("imports", "Import here", () => showImports(true))}
           </>
         );
         break;
@@ -457,7 +468,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
       role="menu"
       id="workspace-menu"
       aria-label={imports ? "Import" : "Actions"}
-      {...stylex.props(s.menu)}
+      {...stylex.props(s.menu, !mobile && menu.kind === "more" && s.paneMenu)}
       onKeyDown={(e) => {
         if (e.key === "Tab") {
           c.dismiss();
