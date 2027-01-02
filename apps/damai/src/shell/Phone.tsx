@@ -20,7 +20,7 @@ import { displayName } from "../vault/records";
 import { PhoneDestinations } from "../journal/Nav";
 import { ui } from "../design/ui";
 import type { Controller } from "./controller";
-import { NewTitle } from "./Naming";
+import { NewTitle, RenameTitle } from "./Naming";
 import { anchor } from "./Panes";
 import { paneActions } from "./commands";
 import type { State } from "./workspace";
@@ -318,11 +318,15 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     };
   }, [mobile, file, c, state.layout.focused, journal]);
 
+  const rename =
+    state.naming?.kind === "rename" && state.naming.pane === state.layout.focused
+      ? state.naming
+      : undefined;
   const visible = journal
     ? mobile && !state.journalOverlay && !keyboard
     : mobile &&
       (!layer || nativeSheet || layer.type === "actions") &&
-      state.naming?.pane !== state.layout.focused &&
+      (state.naming?.kind !== "move" || state.naming.pane !== state.layout.focused) &&
       (!drawer || (nativeSidebar && drawer === "left")) &&
       !zen &&
       !finding;
@@ -342,11 +346,11 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
   const kind = current?.kind;
   // The native header can display a title but has no editable title field.
   const newTitle = !journal && current && c.w.hasNewTitle(current.id);
-  const nativeVisible = visible && !newTitle;
+  const inline = !!rename || !!newTitle;
   useLayoutEffect(() => {
     if (!bridge) return;
     const value: PhoneChrome = {
-      visible: nativeVisible,
+      visible: visible && !inline,
       journal: !!journal,
       title,
       dark,
@@ -371,7 +375,8 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     };
   }, [
     bridge,
-    nativeVisible,
+    inline,
+    visible,
     journal,
     title,
     dark,
@@ -431,11 +436,11 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
       {...stylex.props(s.overlay)}
       inert={!visible}
       aria-hidden={!visible}
-      data-navigation={bridge && !newTitle ? "native" : android ? "material" : "web"}
+      data-navigation={bridge && !inline ? "native" : android ? "material" : "web"}
     >
       {!android && <div {...stylex.props(s.veil)} />}
       <div aria-hidden="true" data-bottom-fade="" {...stylex.props(s.veil, s.footVeil)} />
-      {(!bridge || newTitle) && (
+      {(!bridge || inline) && (
         <>
           <div
             {...stylex.props(
@@ -445,8 +450,11 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
               android && raised && s.solid,
             )}
           >
-            {android ? key(files) : <div {...stylex.props(s.leading)}>{single(files)}</div>}
-            {newTitle ? (
+            {!rename &&
+              (android ? key(files) : <div {...stylex.props(s.leading)}>{single(files)}</div>)}
+            {rename ? (
+              <RenameTitle key={rename.entry.id} c={c} naming={rename} />
+            ) : newTitle ? (
               <NewTitle key={current.id} c={c} entry={current} />
             ) : currentTitle || !android ? (
               <button
@@ -459,14 +467,14 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
                 )}
                 tabIndex={currentTitle ? 0 : -1}
                 aria-hidden={!currentTitle}
-                onClick={() => act(!title ? "view.sidebar" : "view.tabs")}
+                onClick={() => (title && current ? c.ask("rename", current) : act("view.sidebar"))}
               >
                 {currentTitle || name}
               </button>
             ) : (
               <div {...stylex.props(ui.fill)} />
             )}
-            {android ? (
+            {rename ? null : android ? (
               <>
                 {key(info)}
                 {key(more)}

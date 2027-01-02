@@ -114,10 +114,11 @@ test("an unseen edit survives a simultaneous native deletion and finishing saves
     await other.goto("/");
     await expect(editor(other)).toBeVisible();
     await open(other, "Jetty");
+    // Quick Open can select the pane before the peer's text has loaded.
+    await expect(editor(other)).toHaveText("A🌊B");
     await editor(other).focus();
     await expect(editor(other)).toBeFocused();
-    await key(other, "Mod+a");
-    await key(other, "ArrowLeft");
+    await key(other, "Mod+Home");
     await key(other, "ArrowRight");
     await other.keyboard.insertText("回");
     await key(other, "Mod+s");

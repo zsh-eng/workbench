@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronRight, Folder, X } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
-import { Button, Icon, ui } from "../design/ui";
+import { Check, Link2, Link2Off, X } from "lucide-react";
+import { ui } from "../design/ui";
 import { composingKey } from "../design/platform";
-import { directory, notePath, validPath } from "../vault/records";
+import { directory, displayName, notePath, validPath } from "../vault/records";
 import type { Entry } from "../vault/types";
 import type { Controller } from "./controller";
 import type { Naming } from "./workspace";
@@ -20,8 +20,16 @@ const s = stylex.create({
     color: t.ink,
     outlineStyle: "none",
     borderRadius: d.s,
-    ":focus": { backgroundColor: t.panel },
-    "@media(pointer:coarse)": { fontSize: 16, height: 44 },
+    fontSize: "13px",
+    fontWeight: 450,
+    letterSpacing: "-.01em",
+    lineHeight: "27px",
+    "@media(pointer:coarse)": {
+      fontSize: 16,
+      fontWeight: 610,
+      letterSpacing: "-.025em",
+      height: 44,
+    },
   },
   failure: {
     position: "absolute",
@@ -31,34 +39,50 @@ const s = stylex.create({
     padding: 5,
     textAlign: "center",
   },
-  form: {
-    gap: 8,
-    paddingInline: 14,
-    paddingBlock: 10,
+  meta: {
+    position: "absolute",
+    top: "100%",
+    left: "50%",
+    transform: "translateX(-50%)",
+    width: "max-content",
+    maxWidth: "min(88vw, 300px)",
+    textAlign: "center",
+    paddingInline: 10,
+    paddingBlock: 4,
     backgroundColor: t.canvas,
-    borderBottom: "1px solid var(--line)",
-    maxHeight: "75%",
+    borderRadius: d.m,
+    boxShadow: "0 2px 10px #0000000d",
+  },
+  touchAction: {
+    display: "grid",
+    placeItems: "center",
+    width: 44,
+    height: 44,
     flexShrink: 0,
-    fontSize: d.ui,
-    overflow: "auto",
-    "@media(pointer:coarse)": { paddingTop: "calc(env(safe-area-inset-top) + 8px)" },
+    borderRadius: "50%",
+    color: { default: t.muted, ":active": t.ink },
+    backgroundColor: { default: "transparent", ":active": t.hover },
   },
-  field: { minWidth: 0, "@media(pointer:coarse)": { fontSize: 16, minHeight: 44 } },
-  name: { fontWeight: 550 },
-  box: { appearance: "auto", width: 16, height: 16, accentColor: t.accent },
-  choices: { gap: 6, flexWrap: "wrap" },
-  check: { gap: 6, minHeight: 30, "@media(pointer:coarse)": { minHeight: 44 } },
-  grow: { flexGrow: 1 },
-  folder: { maxHeight: "min(224px,30dvh)", flexShrink: 0 },
-  crumb: { gap: 3, flexWrap: "wrap" },
-  part: {
-    paddingInline: 4,
-    minWidth: 0,
-    maxWidth: "100%",
-    justifyContent: "start",
-    "@media(pointer:coarse)": { minHeight: 44 },
+  confirm: { color: t.accent },
+  editing: { position: "relative" },
+  linked: { paddingInline: "min(22%, 44px)" },
+  linkControl: {
+    position: "absolute",
+    insetInlineEnd: 0,
+    top: 0,
+    bottom: 0,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 3,
+    fontSize: d.micro,
+    fontVariantNumeric: "tabular-nums",
+    width: "min(22%,44px)",
+    color: t.accent,
+    borderRadius: d.s,
+    backgroundColor: { default: "transparent", ":hover": t.hover },
   },
-  save: { minHeight: 30, "@media(pointer:coarse)": { minHeight: 44 } },
+  unlinked: { color: t.muted },
 });
 const reason = (e: unknown) => (e instanceof Error ? e.message : "Couldn’t save the name.");
 const join = (folder: string, file: string) => (folder ? folder + "/" + file : file);
@@ -136,34 +160,28 @@ export function NewTitle({ c, entry }: { c: Controller; entry: Entry }) {
   );
 }
 
-export function FileName({ c, naming }: { c: Controller; naming: Naming }) {
-  const { kind, entry } = naming;
-  const moving = kind === "move";
+export function RenameTitle({ c, naming }: { c: Controller; naming: Naming }) {
+  const { entry } = naming;
   const leaf = entry.path.split("/").at(-1)!;
-  const [value, setValue] = useState(moving ? "" : leaf);
-  const [path, go] = useState("");
+  const mobile = c.w.state.mobile;
+  const stem = entry.kind === "note" ? displayName(leaf) : leaf;
+  const suffix = leaf.slice(stem.length);
+  const [value, setValue] = useState(stem);
   const [links, update] = useState(!!c.w.vault.replica);
-  const [impact, count] = useState<number>();
   const [error, fail] = useState("");
   const [saving, pending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const segments = path.split("/").filter(Boolean);
-  let folder = c.w.fileTree(c.w.state.topology);
-  for (const part of segments)
-    folder = folder.folders.get(part) ?? { path: "", rows: [], folders: new Map() };
-  const visit = (next: string) => {
-    go(next);
-    setValue("");
-    fail("");
-  };
+  const busy = useRef(false);
+  const [impact, count] = useState<number>();
   useLayoutEffect(() => {
     input.current?.focus({ preventScroll: true });
-    const dot = leaf.lastIndexOf(".");
-    if (!moving) input.current?.setSelectionRange(0, dot > 0 ? dot : leaf.length);
-  }, [leaf, moving]);
+    // Attachments retain a visible, editable extension. Typing replaces only the stem.
+    const dot = entry.kind === "note" ? -1 : leaf.lastIndexOf(".");
+    input.current?.setSelectionRange(0, dot > 0 ? dot : leaf.length);
+  }, [naming, entry.kind, leaf]);
   useEffect(() => {
     let active = true;
-    void c.related(entry, moving).then(
+    void c.related(entry, false).then(
       (items) => {
         if (active)
           count(
@@ -177,102 +195,116 @@ export function FileName({ c, naming }: { c: Controller; naming: Naming }) {
     return () => {
       active = false;
     };
-  }, [c, entry, moving]);
-  const save = async () => {
+  }, [c, entry]);
+  const save = async (returnFocus: boolean) => {
+    if (busy.current || c.w.state.naming !== naming) return;
     const name = value.trim();
-    if (name.includes("/") || name.includes("\\"))
-      throw Error(moving ? "Enter one folder name." : "Use Move to folder to change the location.");
-    if (!moving && !name) throw Error("Enter a filename.");
-    const file = moving
-      ? join(name ? join(path, name) : path, leaf)
-      : join(directory(entry.path), name);
-    const dest = entry.kind === "note" ? notePath(file) : validPath(file);
-    await c.nameFile(entry, dest, links);
-    if (c.w.state.naming === naming) c.finishNaming();
+    busy.current = true;
+    try {
+      if (name !== stem) {
+        if (!name) throw Error("Enter a name.");
+        if (/[\\/]/.test(name)) throw Error("Use Move to folder to change the location.");
+        const file =
+          suffix && name.toLowerCase().endsWith(suffix.toLowerCase())
+            ? name.slice(0, -suffix.length)
+            : name;
+        const path = validPath(join(directory(entry.path), file + suffix));
+        pending(true);
+        await c.nameFile(entry, path, links);
+      }
+      if (c.w.state.naming === naming) {
+        if (returnFocus && !c.w.state.layer) c.finishNaming();
+        else c.w.update({ naming: undefined });
+      }
+    } catch (e) {
+      busy.current = false;
+      if (c.w.state.naming !== naming) return c.w.error(e);
+      pending(false);
+      fail(reason(e));
+    }
   };
+  const other = entry.id !== c.w.active;
+  const showLinks = !!c.w.vault.replica && impact !== 0;
   return (
     <form
-      {...stylex.props(ui.col, s.form)}
-      aria-label={moving ? "Move to folder" : "Rename"}
+      {...stylex.props(ui.fill, s.title, ui.row)}
       onSubmit={(e) => {
         e.preventDefault();
-        if (saving) return;
-        pending(true);
-        void save().catch((e) => {
-          pending(false);
-          fail(reason(e));
-        });
+        void save(true);
+      }}
+      onBlur={(e) => {
+        const next = e.relatedTarget;
+        if (e.currentTarget.contains(next)) return;
+        const pane = next instanceof Element ? next.closest("[data-pane]") : null;
+        if (pane && pane.getAttribute("data-pane") !== naming.pane) return;
+        if (!mobile && next && !other && !error) void save(false);
       }}
     >
-      <div {...stylex.props(ui.row)}>
-        <div {...stylex.props(ui.fill, ui.truncate, s.name)}>
-          {moving ? "Move " : "Rename "}
-          {entry.path}
-        </div>
-        <Icon label="Cancel" icon={X} onClick={c.finishNaming} />
+      {mobile && (
+        <button
+          type="button"
+          aria-label="Cancel rename"
+          disabled={saving}
+          onClick={c.finishNaming}
+          {...stylex.props(s.touchAction)}
+        >
+          <X size={20} aria-hidden />
+        </button>
+      )}
+      <div {...stylex.props(ui.fill, s.editing)}>
+        <input
+          ref={input}
+          aria-label="Filename"
+          aria-invalid={!!error}
+          autoComplete="off"
+          spellCheck={false}
+          readOnly={saving}
+          {...stylex.props(s.input, showLinks && s.linked)}
+          value={value}
+          onChange={(e) => {
+            setValue(e.currentTarget.value);
+            fail("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && composingKey(e.nativeEvent)) e.preventDefault();
+          }}
+        />
+        {showLinks && (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={links}
+            aria-label="Update links to this file"
+            data-hint={links ? "Update links to this file" : "Leave links unchanged"}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => update(!links)}
+            disabled={saving}
+            {...stylex.props(s.linkControl, !links && s.unlinked)}
+          >
+            {links ? <Link2 size={16} aria-hidden /> : <Link2Off size={16} aria-hidden />}
+            {impact !== undefined && impact < 100 && <span>{impact}</span>}
+          </button>
+        )}
       </div>
-      {moving && (
-        <>
-          <nav aria-label="Destination" {...stylex.props(ui.row, s.crumb)}>
-            {[c.w.profile.name, ...segments].map((segment, i) => (
-              <Button key={i} xstyle={s.part} onClick={() => visit(segments.slice(0, i).join("/"))}>
-                {i > 0 && <ChevronRight size={14} aria-hidden />}
-                <span {...stylex.props(ui.truncate)}>{segment}</span>
-              </Button>
-            ))}
-          </nav>
-          {!!folder.folders.size && (
-            <div {...stylex.props(ui.scroll, s.folder)}>
-              {Array.from(folder.folders, ([name, child]) => (
-                <Button key={name} xstyle={[ui.listItem, s.part]} onClick={() => visit(child.path)}>
-                  <Folder size={16} aria-hidden />
-                  <span {...stylex.props(ui.truncate)}>{name}</span>
-                </Button>
-              ))}
+      {mobile && (
+        <button
+          type="submit"
+          aria-label="Save name"
+          disabled={saving}
+          {...stylex.props(s.touchAction, s.confirm)}
+        >
+          <Check size={21} aria-hidden />
+        </button>
+      )}
+      {(error || other) && (
+        <div {...stylex.props(ui.tip, s.meta)}>
+          {other && <div {...stylex.props(ui.truncate)}>{join(directory(entry.path), stem)}</div>}
+          {error && (
+            <div role="alert" {...stylex.props(ui.danger)}>
+              {error}
             </div>
           )}
-        </>
-      )}
-      <input
-        ref={input}
-        aria-label={moving ? "New folder" : "Filename"}
-        placeholder={moving ? "New folder (optional)" : "Filename"}
-        {...stylex.props(ui.field, s.field)}
-        value={value}
-        onChange={(e) => {
-          setValue(e.currentTarget.value);
-          fail("");
-        }}
-        spellCheck={false}
-        autoComplete="off"
-      />
-      <div {...stylex.props(ui.row, s.choices)}>
-        {c.w.vault.replica && (
-          <label {...stylex.props(ui.row, s.check)}>
-            <input
-              type="checkbox"
-              {...stylex.props(s.box)}
-              checked={links}
-              onChange={(e) => update(e.currentTarget.checked)}
-            />
-            Update links to this file
-          </label>
-        )}
-        <span {...stylex.props(ui.tip, s.grow)}>
-          {!links
-            ? "Links may break."
-            : impact === undefined
-              ? "Checking links…"
-              : impact + " linked " + (impact === 1 ? "reference" : "references")}
-        </span>
-        <Button type="submit" xstyle={[ui.primary, s.save]} disabled={saving}>
-          {moving ? "Move here" : "Save"}
-        </Button>
-      </div>
-      {error && (
-        <p role="alert" {...stylex.props(ui.tip, ui.danger)}>
-          {error}
-        </p>
+        </div>
       )}
     </form>
   );

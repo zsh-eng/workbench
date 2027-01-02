@@ -305,3 +305,29 @@ test("a slow illustration decode never moves the heading below it", async ({ pag
   await img.evaluate((img) => (img as HTMLImageElement).decode());
   expect(Math.abs((await heading.boundingBox())!.y - before!.y)).toBeLessThan(1);
 });
+
+test("mobile folders use regular text and the note title can be edited without a form sheet", async ({
+  app,
+}) => {
+  await button(app, "Show files").tap();
+  const folder = app.getByRole("treeitem", { name: "Coast", exact: true });
+  await expect(folder).toHaveCSS("font-weight", "400");
+  await expect(folder.locator("span").last()).toHaveCSS("font-weight", "400");
+  await button(app, "Hide sidebar").tap();
+  await key(app, "F2");
+  const field = app.getByRole("textbox", { name: "Filename" });
+  await expect(field).toHaveValue("The shape of silence");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveCSS("outline-style", "none");
+  await expect(field).toHaveCSS("font-size", "16px");
+  await field.fill("Weather log");
+  await button(app, "Save name").tap();
+  await expect(app.getByRole("alert")).toBeVisible();
+  await button(app, "Cancel rename").tap();
+  await expect(field).toHaveCount(0);
+  await expect(focus(app)).toHaveAttribute("aria-label", "Coast/The shape of silence.md");
+  await key(app, "F2");
+  await field.fill("Shoreline");
+  await button(app, "Save name").tap();
+  await expect(focus(app)).toHaveAttribute("aria-label", "Coast/Shoreline.md");
+});

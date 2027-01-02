@@ -8,6 +8,7 @@ import {
 } from "react";
 import * as stylex from "@stylexjs/stylex";
 import {
+  ChevronDown,
   ArrowLeft,
   ArrowRight,
   FilePlus2,
@@ -37,7 +38,8 @@ import {
 } from "./layout";
 import type { Controller } from "./controller";
 import type { State } from "./workspace";
-import { FileName, NewTitle } from "./Naming";
+import { NewTitle, RenameTitle } from "./Naming";
+import { Move } from "./Move";
 import { Asset } from "./Asset";
 import { usePaneMotion } from "./paneMotion";
 
@@ -167,6 +169,24 @@ const s = stylex.create({
     },
   },
   plus: { alignSelf: "center", marginInlineStart: 2 },
+  caption: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 0,
+    paddingInline: 20,
+  },
+  tabsKey: {
+    width: 20,
+    height: 26,
+    marginInlineEnd: -20,
+    flexShrink: 0,
+    display: "grid",
+    placeItems: "center",
+    color: { default: t.faint, ":hover": t.ink },
+    borderRadius: d.s,
+    backgroundColor: { default: "transparent", ":hover": t.hover },
+  },
   crumb: {
     display: "flex",
     minWidth: 0,
@@ -176,12 +196,10 @@ const s = stylex.create({
     fontWeight: 450,
     letterSpacing: "-.01em",
     lineHeight: "27px",
-    marginInline: "auto",
     maxWidth: "100%",
-    borderRadius: d.s,
-    paddingInline: 7,
+    cursor: "text",
+    paddingInline: 3,
     color: { default: t.faint, ":hover": t.ink },
-    backgroundColor: { default: "transparent", ":hover": t.hover },
   },
   activeTitle: { color: { default: t.muted, ":hover": t.ink } },
   handle: {
@@ -498,35 +516,47 @@ const Title = memo(function Title({
           </>
         )}
       </div>
-      {entry && c.w.hasNewTitle(entry.id) ? (
+      {state.naming?.pane === pane.id && state.naming.kind === "rename" ? (
+        <RenameTitle key={state.naming.entry.id} c={c} naming={state.naming} />
+      ) : entry && c.w.hasNewTitle(entry.id) ? (
         <NewTitle key={entry.id} c={c} entry={entry} />
       ) : sidebar.tabBar && pane.tabs.length > 0 ? (
         <Tabs c={c} pane={pane} compact={pane.tabs.length < 2} />
       ) : (
-        <div {...stylex.props(ui.fill)}>
+        <div {...stylex.props(ui.fill, s.caption)}>
           {entry && (
-            <button
-              {...stylex.props(s.crumb, focused && s.activeTitle)}
-              data-hint={entry.path}
-              aria-label={"Open tabs, " + title}
-              draggable
-              onDragStart={(e) => dragTab(e, pane.current, pane.id)}
-              onAuxClick={(e) => {
-                if (e.button === 1) c.closeTab(pane.current, pane.id);
-              }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                c.w.layer({
-                  type: "actions",
-                  kind: "file",
-                  id: entry.id,
-                  at: { x: e.clientX, y: e.clientY },
-                });
-              }}
-              onClick={() => c.run("view.tabs")}
-            >
-              <span {...stylex.props(ui.truncate)}>{title}</span>
-            </button>
+            <>
+              <button
+                {...stylex.props(s.crumb, focused && s.activeTitle)}
+                data-hint={entry.path}
+                aria-label={"Rename " + title}
+                draggable
+                onDragStart={(e) => dragTab(e, pane.current, pane.id)}
+                onAuxClick={(e) => {
+                  if (e.button === 1) c.closeTab(pane.current, pane.id);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  c.w.layer({
+                    type: "actions",
+                    kind: "file",
+                    id: entry.id,
+                    at: { x: e.clientX, y: e.clientY },
+                  });
+                }}
+                onClick={() => c.ask("rename", entry)}
+              >
+                <span {...stylex.props(ui.truncate)}>{title}</span>
+              </button>
+              <button
+                {...stylex.props(s.tabsKey)}
+                aria-label={"Open tabs, " + title}
+                data-hint="Open tabs"
+                onClick={() => c.run("view.tabs")}
+              >
+                <ChevronDown size={13} aria-hidden />
+              </button>
+            </>
           )}
         </div>
       )}
@@ -614,9 +644,10 @@ function Leaf(props: PaneProps) {
       }}
       onDragEnd={() => setDock(undefined)}
     >
-      {state.naming?.pane === pane.id ? (
-        <FileName key={state.naming.kind + state.naming.entry.id} c={c} naming={state.naming} />
-      ) : state.zen ? (
+      {state.naming?.pane === pane.id && state.naming.kind === "move" && (
+        <Move key={state.naming.entry.id} c={c} naming={state.naming} />
+      )}
+      {state.zen ? (
         <Icon
           icon={Minimize2}
           label="Leave focus mode"

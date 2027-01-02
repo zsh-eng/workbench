@@ -243,6 +243,7 @@ export class Navigation {
       if (
         (next.focus ?? !this.w.state.mobile) &&
         !this.w.state.layer &&
+        this.w.state.naming?.pane !== pane &&
         this.w.state.layout.focused === pane &&
         !view.dom.contains(view.dom.ownerDocument.activeElement)
       ) {
