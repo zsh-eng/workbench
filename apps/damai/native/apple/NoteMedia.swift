@@ -631,7 +631,8 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
 private final class NotePDF: NoteAttachment, PDFViewDelegate {
     private let pdf = PDFView()
     private var key: String?
-    private let page = UIBarButtonItem()
+    private let number = UITextField()
+    private let count = UILabel()
     private let previous = UIBarButtonItem()
     private let nextButton = UIBarButtonItem()
 
@@ -673,7 +674,27 @@ private final class NotePDF: NoteAttachment, PDFViewDelegate {
         previous.accessibilityLabel = "Previous page"
         nextButton.primaryAction = UIAction(image: UIImage(systemName: "chevron.down")) { [weak self] _ in self?.forwardPage() }
         nextButton.accessibilityLabel = "Next page"
-        page.primaryAction = UIAction { [weak self] _ in self?.jump() }
+        number.font = .monospacedDigitSystemFont(ofSize: 16, weight: .medium)
+        number.textAlignment = .right
+        number.keyboardType = .numberPad
+        number.accessibilityLabel = "Page number"
+        number.addAction(UIAction { [weak self] _ in self?.number.selectAll(nil) }, for: .editingDidBegin)
+        number.addAction(UIAction { [weak self] _ in self?.jump() }, for: .editingDidEndOnExit)
+        number.addAction(UIAction { [weak self] _ in self?.updatePage() }, for: .editingDidEnd)
+        number.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        number.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        count.text = "/ " + String(document.pageCount)
+        let counter = UIStackView(arrangedSubviews: [number, count])
+        counter.spacing = 5
+        let page = UIBarButtonItem(customView: counter)
+        let controls = UIToolbar()
+        controls.items = [
+            UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.number.resignFirstResponder() }),
+            .flexibleSpace(),
+            UIBarButtonItem(title: "Go", primaryAction: UIAction { [weak self] _ in self?.jump() })
+        ]
+        controls.sizeToFit()
+        number.inputAccessoryView = controls
         let search = UIBarButtonItem(systemItem: .search, primaryAction: UIAction { [weak self] _ in
             self?.pdf.findInteraction.presentFindNavigator(showingReplace: false)
         })
@@ -731,30 +752,25 @@ private final class NotePDF: NoteAttachment, PDFViewDelegate {
     @objc private func updatePage() {
         guard let document = pdf.document, let current = pdf.currentPage else { return }
         let n = document.index(for: current) + 1
-        page.title = "\(n) / \(document.pageCount)"
-        page.accessibilityLabel = "PDF page \(n) of \(document.pageCount)"
-        page.accessibilityHint = "Go to page"
+        if !number.isFirstResponder {
+            number.text = String(n)
+            number.textColor = .label
+            number.accessibilityHint = "Enter a page from 1 to \(document.pageCount)"
+        }
         previous.isEnabled = n > 1
         nextButton.isEnabled = n < document.pageCount
     }
 
     private func jump() {
-        guard let document = pdf.document, presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "Go to page", message: nil, preferredStyle: .alert)
-        alert.addTextField { field in
-            field.keyboardType = .numberPad
-            field.placeholder = "1–\(document.pageCount)"
-            field.accessibilityLabel = "Page number"
+        guard let document = pdf.document, let n = Int(number.text ?? ""), (1...document.pageCount).contains(n),
+              let target = document.page(at: n - 1) else {
+            number.textColor = .systemRed
+            UIAccessibility.post(notification: .announcement, argument: number.accessibilityHint)
+            return
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        let go = UIAlertAction(title: "Go", style: .default) { [weak self, weak alert] _ in
-            guard let n = Int(alert?.textFields?.first?.text ?? ""), (1...document.pageCount).contains(n),
-                  let page = document.page(at: n - 1) else { return }
-            self?.pdf.go(to: page)
-        }
-        alert.addAction(go)
-        alert.preferredAction = go
-        present(alert, animated: moving)
+        number.resignFirstResponder()
+        pdf.go(to: target)
+        updatePage()
     }
 
     // Keep external URL actions inside the app’s normal web-link policy.

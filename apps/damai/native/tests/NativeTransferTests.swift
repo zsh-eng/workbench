@@ -40,7 +40,9 @@ enum NativeTransferTests {
         precondition(note.text == "ε\nζ\n雪\n🦉\ne\u{301}\n")
         precondition(note.updatedAt == 1_650_000_000_125 && note.exported == markdown)
         try Data("overwritten".utf8).write(to: source)
-        let (again, skippedAgain) = try await vault.ingest([folder])
+        let (again, paths) = try await vault.importReport([folder])
+        precondition(paths.contains("Folder/Greek.md") && paths.contains("Broken.md"))
+        let skippedAgain = paths.count
         precondition(skippedAgain == 10 && again.notes.count == loaded.notes.count)
         try fm.removeItem(at: folder)
 
@@ -59,6 +61,30 @@ enum NativeTransferTests {
         precondition(changed.snapshot != nil && restored.snapshot == changed.snapshot && restored.text == changed.text)
         let original = try await restarted.bytes(picture.asset!)
         precondition(original == image)
+
+        let personal = try await restarted.newVault("One")
+        let profile = personal.manifest.active
+        let sampleNote = try await restarted.create(path: "foo.md", text: "Preserved")
+        let moved = try await restarted.update(sampleNote, path: "Research/foo.md")
+        precondition(moved.id == sampleNote.id && moved.path == "Research/foo.md" && moved.text == sampleNote.text)
+        for invalid in ["../foo.md", "/Research/foo.md", "Research//foo.md", ".hidden/foo.md"] {
+            do {
+                _ = try await restarted.update(moved, path: invalid)
+                fatalError("Accepted invalid destination")
+            } catch is NativeVault.Problem {}
+        }
+        let renamed = try await restarted.renameVault("Two", id: profile)
+        precondition(renamed.active == profile && renamed.profiles.last?.name == "Two")
+        try await restarted.beginSync(profile: profile)
+        do {
+            _ = try await restarted.renameVault("Blocked", id: profile)
+            fatalError("Renamed while reconciling")
+        } catch is NativeVault.Problem {}
+        await restarted.endSync()
+        do {
+            _ = try await restarted.renameVault("Fieldwork", id: profile)
+            fatalError("Accepted duplicate name")
+        } catch is NativeVault.Problem {}
 
         let migratedHome = root.appending(path: "Migrated")
         let migrated = NativeVault(home: migratedHome)

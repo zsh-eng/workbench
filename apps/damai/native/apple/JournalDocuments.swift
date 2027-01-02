@@ -40,7 +40,7 @@ final class JournalDocumentRow: UITableViewCell {
     private let time = UIButton(type: .system)
     private var dayHeight: CGFloat = 0
     private weak var mark: CAShapeLayer?
-    private var history: (() -> Void)?
+    private var commands: (() -> Void)?
     private var open: (() -> Void)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -51,22 +51,28 @@ final class JournalDocumentRow: UITableViewCell {
         day.textColor = .secondaryLabel
         detail.textColor = .secondaryLabel
         time.contentHorizontalAlignment = .trailing
-        time.accessibilityLabel = "Document history"
-        time.addAction(UIAction { [weak self] _ in self?.history?() }, for: .touchUpInside)
+        time.accessibilityLabel = "Document actions"
+        time.addAction(UIAction { [weak self] _ in self?.commands?() }, for: .touchUpInside)
         title.isAccessibilityElement = false
         detail.isAccessibilityElement = false
         isAccessibilityElement = true
         accessibilityTraits = .button
         accessibilityIdentifier = "journal.documentRow"
-        accessibilityCustomActions = [UIAccessibilityCustomAction(name: "History") { [weak self] _ in
-            self?.history?()
+        accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Document actions") { [weak self] _ in
+            self?.commands?()
             return true
         }]
         let tap = UITapGestureRecognizer(target: self, action: #selector(activate(_:)))
         tap.cancelsTouchesInView = false
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+        tap.require(toFail: press)
+        contentView.addGestureRecognizer(press)
         contentView.addGestureRecognizer(tap)
     }
     required init?(coder: NSCoder) { fatalError() }
+    @objc private func held(_ gesture: UILongPressGestureRecognizer) {
+        if gesture.state == .began { commands?() }
+    }
     @objc private func activate(_ gesture: UITapGestureRecognizer) {
         let point = gesture.location(in: contentView)
         if point.y >= dayHeight && !time.frame.contains(point) { open?() }
@@ -90,9 +96,9 @@ final class JournalDocumentRow: UITableViewCell {
     }
 
     func show(_ entry: JournalEntry, index: Int, style: JournalDocuments,
-              open: @escaping () -> Void, history: @escaping () -> Void) {
+              open: @escaping () -> Void, commands: @escaping () -> Void) {
         self.open = open
-        self.history = history
+        self.commands = commands
         day.text = style.days[index]
         day.font = style.date
         dayHeight = style.heading(at: index)

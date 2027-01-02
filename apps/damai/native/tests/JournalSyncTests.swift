@@ -115,6 +115,7 @@ private struct JournalSyncTests {
         for bad in ["http://example.com", "http://localhost", "http://127.0.0.1.bad", "https://x:y@example.com",
                     "https://x?q", "https://x/#", "https://x:0", "https://x/%20", "https://x\r\ny"] {
             try await rejects(JournalSyncError.address) {
+                precondition(JournalPairing.setupOrigin(bad) == nil)
                 _ = try await db.connect(JournalPairing(address: bad, token: key))
             }
         }

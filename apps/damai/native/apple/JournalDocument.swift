@@ -10,6 +10,7 @@ final class JournalWriter {
     var draft: JournalDraft
     var files = [String: Data]()
     var earlierDraft: Date?
+    var review: (() -> Void)?
     private var token: String?
     private var queued: Task<Void, Never>?
     private var version = 0
@@ -180,6 +181,17 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
             navigationItem.rightBarButtonItem = more
         } else {
             navigationItem.title = earlierTitle
+            if writer.review != nil {
+                let review = UIButton(type: .system)
+                review.setTitle("Review version", for: .normal)
+                review.addAction(UIAction { [weak self] _ in
+                    guard let self, !sending, !closing else { return }
+                    surface.finishComposition()
+                    saveIfNeeded()
+                    writer.review?()
+                }, for: .touchUpInside)
+                navigationItem.titleView = review
+            }
             let title = record == nil ? "Send" : "Save"
             submit.primaryAction = UIAction(title: title, image: UIImage(systemName: record == nil ? "arrow.up" : "checkmark")) { [weak self] _ in
                 self?.commit()
@@ -298,6 +310,11 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
             refresh()
             guard presentedViewController == nil else { return }
             let alert = UIAlertController(title: "Draft couldn’t be saved", message: error.localizedDescription, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Retry", style: .default) { [weak self] _ in self?.saveIfNeeded() })
+            alert.addAction(UIAlertAction(title: "Copy text", style: .default) { [weak self] _ in
+                guard let self else { return }
+                UIPasteboard.general.string = [name.text ?? "", surface.textView.text ?? ""].joined(separator: "\n\n")
+            })
             alert.addAction(UIAlertAction(title: "Keep writing", style: .cancel))
             alert.addAction(UIAlertAction(title: "Discard unsaved changes", style: .destructive) { [weak self] _ in
                 self?.closing = true
@@ -373,9 +390,38 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
 extension UIViewController {
     func journalError(_ error: Error) {
         guard viewIfLoaded?.window != nil, presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "Journal", message: error.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
+        showNativeIssue(error.localizedDescription)
+    }
+
+    func showNativeIssue(_ message: String, retry: (() -> Void)? = nil) {
+        let host = navigationController?.view ?? view!
+        host.subviews.first(where: { $0.accessibilityIdentifier == "damai.error" })?.removeFromSuperview()
+        let banner = UIButton(type: .system)
+        banner.accessibilityIdentifier = "damai.error"
+        var style = UIButton.Configuration.filled()
+        style.title = message
+        style.subtitle = retry == nil ? "Dismiss" : "Retry"
+        style.titleLineBreakMode = .byWordWrapping
+        style.baseBackgroundColor = .secondarySystemBackground
+        style.baseForegroundColor = .label
+        style.image = UIImage(systemName: retry == nil ? "xmark" : "arrow.clockwise")
+        style.imagePadding = 10
+        banner.configuration = style
+        banner.addAction(UIAction { [weak banner] _ in
+            banner?.removeFromSuperview()
+            retry?()
+        }, for: .touchUpInside)
+        banner.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(banner)
+        let safe = host.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            banner.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            banner.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -28),
+            banner.widthAnchor.constraint(lessThanOrEqualToConstant: 490),
+            banner.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            banner.bottomAnchor.constraint(equalTo: host.keyboardLayoutGuide.topAnchor, constant: -12)
+        ])
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 }
 #endif

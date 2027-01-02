@@ -10,6 +10,8 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
     let tableView: UITableView
     var pick: ((JournalEntry, String?) -> Void)?
     var resolve: ((JournalRecord) -> Void)?
+    var close: (() -> Void)?
+    private var selectedHit: IndexPath?
     private var rows: [JournalSearchHit] = []
     private var task: Task<Void, Never>?
     private var visible = [ObjectIdentifier: Task<Void, Never>]()
@@ -46,9 +48,7 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
             tableView.frame = view.bounds
             tableView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             tableView.register(UITableViewCell.self, forCellReuseIdentifier: "entry")
-            navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-                self?.dismiss(animated: true)
-            })
+            navigationItem.backButtonDisplayMode = .minimal
         } else {
             view.backgroundColor = .systemBackground
             let bar = JournalFindBar(kind: kind)
@@ -56,7 +56,7 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
             view.addSubview(bar)
             bar.field.delegate = self
             bar.field.addAction(UIAction { [weak self] _ in self?.changed() }, for: .editingChanged)
-            bar.close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
+            bar.close.addAction(UIAction { [weak self] _ in self?.close?() }, for: .touchUpInside)
             bar.filter = { [weak self] next in
                 guard let self, scope != next else { return }
                 scope = next
@@ -96,6 +96,19 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
         if focused { focusTrace.end() }
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if item != nil { navigationController?.setNavigationBarHidden(false, animated: animated) }
+    }
+
+    func resume() {
+        guard started else { return }
+        if let selectedHit, rows.indices.contains(selectedHit.row) {
+            tableView.selectRow(at: selectedHit, animated: false, scrollPosition: .none)
+            UIAccessibility.post(notification: .layoutChanged, argument: tableView.cellForRow(at: selectedHit))
+        }
+    }
+
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         guard item == nil, !started else { return }
@@ -129,6 +142,7 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
 
     private func load(reset: Bool) {
         if reset {
+            selectedHit = nil
             task?.cancel()
             visible.values.forEach { $0.cancel() }
             visible.removeAll()
@@ -214,19 +228,18 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
             let cell = tableView.dequeueReusableCell(withIdentifier: "entry", for: indexPath)
             let row = hit.entry
             let current = item.event.id == row.event.id
-            let concurrent = !current && item.conflict && item.tips.contains(row.event.id)
-            let status = current ? " · Current" : (concurrent ? " · Concurrent edit" : "")
+            let status = item.conflict && item.tips.contains(row.event.id) ? " · Concurrent edit" : (current ? " · Current" : "")
             var content = cell.defaultContentConfiguration()
-            content.text = row.event.editDate.formatted(date: .abbreviated, time: .standard) + status
+            content.text = row.event.versionLabel + status
             content.textProperties.color = current ? .tintColor : .secondaryLabel
             content.textProperties.font = .preferredFont(forTextStyle: .caption1)
-            if concurrent { content.textProperties.numberOfLines = 0 }
+            content.textProperties.numberOfLines = 0
             let text = [row.body.title, row.body.text, row.body.transcript].compactMap { $0 }
                 .filter { !$0.isEmpty }.joined(separator: "\n")
             content.secondaryText = text.isEmpty ? row.body.excerpt : text
             content.secondaryTextProperties.color = .label
             content.secondaryTextProperties.font = .preferredFont(forTextStyle: .body)
-            content.secondaryTextProperties.numberOfLines = 0
+            content.secondaryTextProperties.numberOfLines = 2
             cell.contentConfiguration = content
             cell.accessoryType = .disclosureIndicator
             return cell
@@ -282,25 +295,110 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
         if item == nil, case .body = hit.source, !query.isEmpty, row.body.kind != .document {
             passage = query
         } else { passage = nil }
-        let go = { [weak self] in
-            guard let self else { return }
-            let callback = self.pick
-            (self.navigationController ?? self).dismiss(animated: true) { callback?(row, passage) }
+        guard let item else {
+            selectedHit = indexPath
+            pick?(row, passage)
+            return
         }
-        if let item {
-            let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-            menu.addAction(UIAlertAction(title: row.body.kind == .document ? "Read document" : "Edit from this version", style: .default) { _ in go() })
-            if item.conflict && item.tips.contains(row.event.id) {
-                menu.addAction(UIAlertAction(title: "Combine versions", style: .default) { [weak self] _ in
-                    let callback = self?.resolve
-                    self?.navigationController?.dismiss(animated: true) { callback?(row.event) }
-                })
+        let concurrent = item.conflict && item.tips.contains(row.event.id)
+        let page = JournalRevision(store: store, event: row.event,
+            others: concurrent ? item.tips.filter { $0 != row.event.id } : [])
+        page.edit = { [weak self] combine in
+            if combine { self?.resolve?(row.event) }
+            else { self?.pick?(row, nil) }
+        }
+        navigationController?.pushViewController(page, animated: JournalChrome.moving)
+    }
+}
+
+extension JournalRecord {
+    var versionLabel: String {
+        var format = Date.FormatStyle(date: .abbreviated, time: .standard)
+        let zone = TimeZone(secondsFromGMT: offset * 60) ?? .current
+        format.timeZone = zone
+        let origin = source?.type ?? String(actor.prefix(8))
+        return editDate.formatted(format) + " " + zone.identifier + " · " + origin
+    }
+}
+
+// Editing always starts from the selected immutable event. A comparison
+// reads the other live parents without publishing or mutating a draft.
+final class JournalRevision: UIViewController {
+    private let store: JournalLocal
+    private let event: JournalRecord
+    private let others: [String]
+    private let text = UITextView()
+    private var task: Task<Void, Never>?
+    var edit: ((Bool) -> Void)?
+    var editTitle = "Edit from here"
+
+    init(store: JournalLocal, event: JournalRecord, others: [String] = []) {
+        self.store = store
+        self.event = event
+        self.others = others
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    deinit { task?.cancel() }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(false, animated: animated)
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        text.isEditable = false
+        text.adjustsFontForContentSizeCategory = true
+        text.font = .preferredFont(forTextStyle: .body)
+        text.textContainerInset = .init(top: 20, left: 16, bottom: 32, right: 16)
+        text.frame = view.bounds
+        text.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(text)
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: editTitle, primaryAction: UIAction { [weak self] _ in
+            self?.edit?(false)
+        })
+        if !others.isEmpty {
+            let menu = UIMenu(children: [
+                UIAction(title: "Compare versions", image: UIImage(systemName: "rectangle.split.2x1")) {
+                    [weak self] _ in self?.load(compare: true)
+                },
+                UIAction(title: "Combine versions", image: UIImage(systemName: "arrow.triangle.merge")) {
+                    [weak self] _ in self?.edit?(true)
+                }
+            ])
+            navigationItem.rightBarButtonItems?.append(UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu))
+        }
+        load(compare: false)
+    }
+
+    private func load(compare: Bool) {
+        task?.cancel()
+        task = Task { [weak self, store, event, others] in
+            do {
+                var versions = [event]
+                if compare {
+                    for id in others {
+                        try Task.checkCancellation()
+                        guard let version = try await store.event(id) else { throw JournalProblem.changed }
+                        versions.append(version)
+                    }
+                }
+                var parts = [String]()
+                for version in versions {
+                    try Task.checkCancellation()
+                    let body = version.body
+                    let full = body.kind == .document ? try await store.markdown(version) : body.text
+                    let description = [body.title, body.label, full, body.transcript].compactMap { $0 }
+                        .filter { !$0.isEmpty }.joined(separator: "\n\n")
+                    parts.append(version.versionLabel + "\n\n" + (description.isEmpty ? body.excerpt : description))
+                }
+                guard !Task.isCancelled else { return }
+                self?.text.text = parts.joined(separator: "\n\n────────\n\n")
+            } catch {
+                if !Task.isCancelled { self?.text.text = error.localizedDescription }
             }
-            menu.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-            menu.popoverPresentationController?.sourceView = tableView.cellForRow(at: indexPath)
-            present(menu, animated: true)
-        } else {
-            go()
         }
     }
 }

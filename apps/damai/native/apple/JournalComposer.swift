@@ -310,6 +310,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
             let name = place.text?.trimmingCharacters(in: .journalSpaces) ?? ""
             labelChanged?(name.isEmpty ? nil : name)
         }, for: [.editingChanged, .editingDidEnd])
+        preview.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(reviewVersion)))
         preview.textColor = JournalChrome.action
         preview.font = .preferredFont(forTextStyle: .subheadline)
         previewIcon.contentMode = .scaleAspectFit
@@ -534,8 +535,10 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         default: detail = ("pencil", "Edit message")
         }
         let earlier = owner?.earlierDraft
-        if let earlier {
-            preview.text = "Draft · " + earlier.formatted(date: .abbreviated, time: .shortened)
+        preview.isUserInteractionEnabled = owner?.review != nil
+        preview.accessibilityTraits = owner?.review == nil ? .staticText : .button
+        if earlier != nil {
+            preview.text = "Draft · Review version"
         } else { preview.text = editing ? "Edit message" : detail.1 }
         previewIcon.image = JournalChrome.symbol(detail.0, size: 17)
         cancel.accessibilityLabel = earlier != nil ? "Close and keep draft" : editing ? "Cancel edit" : "Remove attachment"
@@ -543,6 +546,11 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         send.configuration?.image = JournalChrome.symbol(editing ? "checkmark" : "arrow.up", size: 17, weight: .semibold)
         send.accessibilityLabel = editing ? "Save edit" : "Send"
         update(animated: animated)
+    }
+
+    @objc private func reviewVersion() {
+        guard !pending, !composing else { return }
+        activeWriter?()?.review?()
     }
 
     private func removeLink() {
@@ -664,10 +672,14 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
               let owner = activeWriter?(), let host,
               (owner.draft.preview ?? host.savedPreview(for: owner.draft.base)) == .hidden,
               !JournalLinkPreviews.candidates(in: owner.draft.body.text).isEmpty else { return nil }
-        let add = UIAction(title: "Add Preview…", image: UIImage(systemName: "link")) { [weak host, weak owner] _ in
-            guard let owner else { return }
-            host?.offerPreview(for: owner)
-        }
+        let links = JournalLinkPreviews.candidates(in: owner.draft.body.text)
+        let add = UIMenu(title: "Show Preview", image: UIImage(systemName: "link"), children: [
+            UIMenu(title: JournalPreviewSession.disclosure, options: .displayInline, children: links.map { url in
+                UIAction(title: url.host ?? "", subtitle: url.path) { [weak host, weak owner] _ in
+                    if let owner { host?.choosePreview(url, owner: owner) }
+                }
+            })
+        ])
         return UIMenu(children: suggestedActions + [add])
     }
 

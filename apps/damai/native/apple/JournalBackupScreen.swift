@@ -16,6 +16,7 @@ private extension JournalLocal {
 final class JournalBackupScreen: UITableViewController, UIDocumentPickerDelegate {
     private let link: JournalLink
     private let preview: Bool
+    var running: Bool { work != nil }
     private let status = UITableViewCell()
     private let transfer = UITableViewCell()
     private let connection = UITableViewCell()
@@ -39,11 +40,6 @@ final class JournalBackupScreen: UITableViewController, UIDocumentPickerDelegate
         super.viewDidLoad()
         title = "Sync & backup"
         navigationItem.backButtonDisplayMode = .minimal
-        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            guard let self else { return }
-            if let work { work.cancel() }
-            else { dismiss(animated: true) }
-        })
         status.selectionStyle = .none
         NotificationCenter.default.addObserver(self, selector: #selector(update), name: JournalLink.stateChanged, object: link)
         NotificationCenter.default.addObserver(self, selector: #selector(recount), name: JournalLink.contentChanged, object: link)
@@ -52,12 +48,13 @@ final class JournalBackupScreen: UITableViewController, UIDocumentPickerDelegate
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(false, animated: animated)
         recount()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if navigationController?.isBeingDismissed == true || isBeingDismissed {
+        if isMovingFromParent || navigationController == nil {
             work?.cancel()
             checking?.cancel()
             cleanup()
@@ -149,7 +146,10 @@ final class JournalBackupScreen: UITableViewController, UIDocumentPickerDelegate
     private func run(_ title: String, _ block: @escaping @MainActor (JournalBackupScreen) async throws -> Void) {
         guard work == nil else { return }
         receipt = nil
-        navigationController?.isModalInPresentation = true
+        navigationItem.hidesBackButton = true
+        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
+            self?.work?.cancel()
+        })
         statusDelay = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(200))
             guard let self, !Task.isCancelled else { return }
@@ -164,7 +164,8 @@ final class JournalBackupScreen: UITableViewController, UIDocumentPickerDelegate
                 statusDelay?.cancel()
                 activity = nil
                 work = nil
-                navigationController?.isModalInPresentation = false
+                navigationItem.hidesBackButton = false
+                navigationItem.rightBarButtonItem = nil
                 update()
                 recount()
             }
@@ -228,19 +229,25 @@ final class JournalBackupScreen: UITableViewController, UIDocumentPickerDelegate
         let summary = [info.entries == 1 ? "1 entry" : "\(info.entries.formatted()) entries",
                        info.revisions == 1 ? "1 version" : "\(info.revisions.formatted()) versions",
                        info.files == 1 ? "1 file" : "\(info.files.formatted()) files"].joined(separator: " · ")
-        let alert = UIAlertController(title: "Restore Journal?",
-            message: date.formatted(date: .long, time: .shortened) + "\n" + summary + "\n\nEntries stay on this device until you choose to sync.",
-            preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Restore", style: .default) { [weak self] _ in
+        let review = UITableViewController(style: .insetGrouped)
+        review.title = "Review backup"
+        var state = UIContentUnavailableConfiguration.empty()
+        state.image = UIImage(systemName: "arrow.up.doc")
+        state.text = date.formatted(date: .long, time: .shortened)
+        state.secondaryText = summary + "\n\nRestore into the empty Journal on this device. Notes stays separate. Entries remain local until you connect a Journal hub."
+        state.button.title = "Restore Journal"
+        state.buttonProperties.primaryAction = UIAction { [weak self, weak review] _ in
+            guard let review, review.navigationController?.topViewController === review else { return }
+            review.navigationController?.popViewController(animated: false)
             self?.run("Restoring…") { screen in
                 try await screen.link.restore(copy.url, expected: info)
                 screen.count = info.entries
                 screen.receipt = "Restored"
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
-        })
-        present(alert, animated: true)
+        }
+        review.contentUnavailableConfiguration = state
+        navigationController?.pushViewController(review, animated: JournalChrome.moving)
     }
 }
 #endif

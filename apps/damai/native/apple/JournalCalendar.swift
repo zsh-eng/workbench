@@ -21,6 +21,7 @@ final class JournalCalendar: UIViewController, UICollectionViewDataSource, UICol
     private let hint = UILabel()
     private var load: Task<Void, Never>?
     private var opening: Task<Void, Never>?
+    var close: (() -> Void)?
     var pick: ((JournalRecord) -> Void)?
 
     init(store: JournalLocal, kind: JournalKind?, anchor: JournalRecord?, now: Date = .now) {
@@ -47,7 +48,7 @@ final class JournalCalendar: UIViewController, UICollectionViewDataSource, UICol
         view.backgroundColor = .systemBackground
         view.tintColor = .label
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
+            self?.close?()
         })
         navigationItem.titleView = monthTitle
         monthTitle.titleLabel?.font = .preferredFont(forTextStyle: .headline)
@@ -226,8 +227,7 @@ final class JournalCalendar: UIViewController, UICollectionViewDataSource, UICol
                    kind == nil || record.body.kind == kind {
                     guard let self, !Task.isCancelled, !isBeingDismissed,
                           navigationController?.isBeingDismissed != true else { return }
-                    let callback = pick
-                    navigationController?.dismiss(animated: true) { callback?(record) }
+                    pick?(record)
                 } else {
                     guard let self, !Task.isCancelled else { return }
                     let message = kind == nil ? "No entries on this day" : "No matches on this day"

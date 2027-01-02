@@ -2,6 +2,220 @@
 import UIKit
 
 @MainActor
+final class NoteListPage: UITableViewController, UISearchResultsUpdating {
+    private let choices: [UIAction]
+    private var visible: [UIAction]
+
+    init(_ title: String, actions: [UIAction], searchable: Bool = false) {
+        choices = actions
+        visible = actions
+        super.init(style: .insetGrouped)
+        self.title = title
+        if searchable {
+            let search = UISearchController(searchResultsController: nil)
+            search.obscuresBackgroundDuringPresentation = false
+            search.searchResultsUpdater = self
+            navigationItem.searchController = search
+            definesPresentationContext = true
+        }
+        if actions.isEmpty {
+            var state = UIContentUnavailableConfiguration.empty()
+            state.text = "Nothing here"
+            contentUnavailableConfiguration = state
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func updateSearchResults(for searchController: UISearchController) {
+        let query = searchController.searchBar.text ?? ""
+        visible = choices.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+        tableView.reloadData()
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { visible.count }
+    override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
+        let action = visible[path.row]
+        let cell = tableView.dequeueReusableCell(withIdentifier: "command") ?? UITableViewCell(style: .default, reuseIdentifier: "command")
+        var config = cell.defaultContentConfiguration()
+        config.image = action.image
+        config.text = action.title
+        config.secondaryText = action.subtitle
+        config.textProperties.numberOfLines = 0
+        cell.contentConfiguration = config
+        cell.isUserInteractionEnabled = !action.attributes.contains(.disabled)
+        cell.accessoryType = action.state == .on ? .checkmark : .none
+        cell.accessibilityTraits = .button
+        return cell
+    }
+    override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
+        let action = visible[path.row]
+        navigationItem.searchController?.isActive = false
+        navigationController?.popViewController(animated: false)
+        UIControl().sendAction(action)
+    }
+}
+
+// Until a meaningful title or body exists, no file or history record exists.
+// Keep the same WritingSurface alive across the first create and every update.
+@MainActor
+final class NoteNamePage: UIViewController, UITextFieldDelegate {
+    var commit: ((String, String?) async throws -> Void)?
+    var finished: (() -> Void)?
+    private let field = UITextField()
+    private let hint = UILabel()
+    private let detail: String
+    var allowsFolders = false
+    private let surface: WritingSurface?
+    private var dirty = false
+    private var saving = false
+    private var leaving = false
+    private var delay: Task<Void, Never>?
+
+    init(_ title: String, name: String, placeholder: String, detail: String, writing: Bool = false) {
+        self.detail = detail
+        surface = writing ? WritingSurface(text: "", selection: NSRange(), font: "sans", size: NoteTools.fontSize,
+                                            lineHeight: NoteTools.lineHeight, live: NoteTools.live, illustrations: []) : nil
+        super.init(nibName: nil, bundle: nil)
+        self.title = title
+        field.placeholder = placeholder
+        field.text = name
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        hint.text = detail
+        hint.numberOfLines = 0
+        hint.font = .preferredFont(forTextStyle: .footnote)
+        hint.textColor = .secondaryLabel
+        field.font = .preferredFont(forTextStyle: .title2)
+        field.accessibilityLabel = field.placeholder
+        field.accessibilityIdentifier = "notes.name"
+        field.delegate = self
+        field.autocorrectionType = .no
+        field.returnKeyType = surface == nil ? .done : .next
+        field.addAction(UIAction { [weak self] _ in self?.changed() }, for: .editingChanged)
+        let box = UIStackView(arrangedSubviews: [field, hint])
+        box.axis = .vertical
+        box.spacing = 6
+        box.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(box)
+        let guide = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            box.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 22),
+            box.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -22),
+            box.topAnchor.constraint(equalTo: guide.topAnchor, constant: 12),
+            field.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        ])
+        if let surface {
+            surface.translatesAutoresizingMaskIntoConstraints = false
+            surface.textView.accessibilityIdentifier = "notes.new.body"
+            surface.onEdit = { [weak self] in self?.changed() }
+            view.addSubview(surface)
+            NSLayoutConstraint.activate([
+                surface.topAnchor.constraint(equalTo: box.bottomAnchor, constant: 8),
+                surface.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+                surface.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+                surface.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+            ])
+            NotificationCenter.default.addObserver(self, selector: #selector(checkpoint), name: UIApplication.willResignActiveNotification, object: nil)
+            navigationItem.leftBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "chevron.backward"),
+                primaryAction: UIAction { [weak self] _ in self?.finish() })
+            navigationItem.leftBarButtonItem?.accessibilityLabel = "Back"
+        }
+        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.finish() })
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if let surface { surface.textView.becomeFirstResponder() }
+        else { field.becomeFirstResponder(); field.selectAll(nil) }
+    }
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        if let surface { surface.textView.becomeFirstResponder() }
+        else { finish() }
+        return false
+    }
+    private func guardWriting(_ locked: Bool) {
+        guard surface != nil else { return }
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = !locked
+        if #available(iOS 26, *) { navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = !locked }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        guardWriting(false)
+    }
+
+    private func changed() {
+        guard !leaving else { return }
+        dirty = true
+        guardWriting(true)
+        hint.textColor = .secondaryLabel
+        hint.text = detail
+        if surface != nil && delay == nil {
+            delay = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                self?.checkpoint()
+            }
+        }
+    }
+    private func finish() {
+        guard !leaving else { return }
+        surface?.finishComposition()
+        field.unmarkText()
+        leaving = true
+        if surface == nil { dirty = true }
+        view.isUserInteractionEnabled = false
+        navigationItem.hidesBackButton = true
+        checkpoint()
+    }
+    @objc private func checkpoint() {
+        delay?.cancel()
+        delay = nil
+        guard !saving, field.markedTextRange == nil, surface?.textView.markedTextRange == nil else { return }
+        saving = true
+        Task { [self] in
+            defer { saving = false }
+            do {
+                while dirty {
+                    guard field.markedTextRange == nil, surface?.textView.markedTextRange == nil else {
+                        leaving = false
+                        view.isUserInteractionEnabled = true
+                        changed()
+                        return
+                    }
+                    dirty = false
+                    let name = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if allowsFolders && (name.isEmpty || name.contains("\\") ||
+                        name.components(separatedBy: "/").contains(where: { $0.isEmpty || $0.hasPrefix(".") })) {
+                        throw NativeVault.Problem("Enter a visible folder path, such as Research/Design.")
+                    }
+                    if (!allowsFolders && name.contains("/")) || (name.isEmpty && surface == nil) {
+                        throw NativeVault.Problem("Choose a name without a slash.")
+                    }
+                    try await commit?(name, surface?.textView.textStorage.string)
+                }
+                guardWriting(false)
+                if leaving {
+                    navigationController?.popViewController(animated: JournalChrome.moving)
+                    finished?()
+                }
+            } catch {
+                dirty = true
+                leaving = false
+                view.isUserInteractionEnabled = true
+                navigationItem.hidesBackButton = surface != nil
+                hint.textColor = .systemRed
+                hint.text = error.localizedDescription + " Tap Done to retry."
+                UIAccessibility.post(notification: .announcement, argument: hint.text)
+            }
+        }
+    }
+}
+
+@MainActor
 enum NoteTools {
     fileprivate static let sizeKey = "damai.notes.fontSize"
     fileprivate static let heightKey = "damai.notes.lineHeight"
@@ -22,30 +236,7 @@ enum NoteTools {
     static var live: Bool { UserDefaults.standard.object(forKey: liveKey) as? Bool ?? true }
 
     static func settings(changed: @escaping () -> Void) -> UIViewController {
-        sheet(NotePreferences(changed: changed), large: false)
-    }
-
-    static func search(entries: [String: NativeNote], recent: [String], lookup: NoteLookup,
-                       open: @escaping (String, NSRange?) -> Void) -> UIViewController {
-        sheet(NoteFinder(entries: entries, recent: recent, lookup: lookup, open: open), large: true)
-    }
-
-    private static func sheet(_ content: UIViewController, large: Bool) -> UIViewController {
-        let nav = UINavigationController(rootViewController: content)
-        nav.modalPresentationStyle = .pageSheet
-        nav.overrideUserInterfaceStyle = theme
-        nav.view.tintColor = UIColor { $0.userInterfaceStyle == .dark ?
-            UIColor(red: 0.51, green: 0.84, blue: 0.77, alpha: 1) :
-            UIColor(red: 0.07, green: 0.41, blue: 0.37, alpha: 1) }
-        if let sheet = nav.sheetPresentationController {
-            sheet.detents = [.medium(), .large()]
-            sheet.selectedDetentIdentifier = large ? .large : .medium
-            sheet.prefersGrabberVisible = true
-            sheet.prefersScrollingExpandsWhenScrolledToEdge = false
-        }
-        content.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close,
-            primaryAction: UIAction { [weak nav] _ in nav?.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) })
-        return nav
+        NotePreferences(changed: changed)
     }
 }
 
@@ -367,10 +558,15 @@ actor NoteLookup {
 
 #if os(iOS)
 @MainActor
-private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSource, UITableViewDelegate {
+final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSource, UITableViewDelegate {
     private let lookup: NoteLookup
     private let open: (String, NSRange?) -> Void
-    private let mode = UISegmentedControl(items: ["Files", "Text"])
+    var commands = [UIAction]()
+    var initialQuery = ""
+    var initialMode = 0
+    var saveQuery: ((String, Int) -> Void)?
+    private var matches = [UIAction]()
+    private let mode = UISegmentedControl(items: ["Files", "Text", "Commands"])
     private let search = UISearchBar()
     private let table = UITableView()
     private let empty = UILabel()
@@ -394,10 +590,11 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        mode.selectedSegmentIndex = 0
+        mode.selectedSegmentIndex = initialMode
+        search.text = initialQuery
         mode.accessibilityIdentifier = "palette.modes"
         mode.addTarget(self, action: #selector(changeMode), for: .valueChanged)
-        mode.frame.size.width = 200
+        mode.frame.size.width = 264
         navigationItem.titleView = mode
         search.searchBarStyle = .minimal
         search.delegate = self
@@ -448,7 +645,7 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
     }
 
     @objc private func changeMode() {
-        search.placeholder = mode.selectedSegmentIndex == 0 ? "Quick open" : "Search notes"
+        search.placeholder = ["Quick open", "Search notes", "Search commands"][mode.selectedSegmentIndex]
         search.searchTextField.accessibilityLabel = search.placeholder
         if view.window != nil { search.searchTextField.becomeFirstResponder() }
         refresh()
@@ -462,6 +659,15 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
         queuedReturn = false
         queuedID = nil
         let query = search.text ?? ""
+        if mode.selectedSegmentIndex == 2 {
+            task = nil
+            matches = commands.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+            rows = matches.enumerated().map { NoteResult(id: String($0.offset), title: $0.element.title, folder: "") }
+            empty.text = rows.isEmpty ? "No commands" : nil
+            table.reloadData()
+            table.setContentOffset(.zero, animated: false)
+            return
+        }
         let text = mode.selectedSegmentIndex == 1
         // Keep the last completed page in place. A tap made while typing
         // follows the document's ID only if the new query still matches.
@@ -513,7 +719,10 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
         guard task == nil, rows.indices.contains(index), !isBeingDismissed,
               navigationController?.isBeingDismissed == false else { return }
         let result = rows[index]
-        dismiss(animated: !UIAccessibility.isReduceMotionEnabled) { [open] in open(result.id, result.target) }
+        saveQuery?(search.text ?? "", mode.selectedSegmentIndex)
+        navigationController?.popViewController(animated: false)
+        if mode.selectedSegmentIndex == 2 { UIControl().sendAction(matches[index]) }
+        else { open(result.id, result.target) }
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
@@ -567,7 +776,7 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
 
     @objc private func moveSelection(_ key: UIKeyCommand) {
         if key.input == UIKeyCommand.inputEscape {
-            dismiss(animated: !UIAccessibility.isReduceMotionEnabled)
+            navigationController?.popViewController(animated: JournalChrome.moving)
             return
         }
         guard task == nil, !rows.isEmpty else { return }

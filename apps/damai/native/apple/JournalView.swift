@@ -145,6 +145,8 @@ enum JournalViewport {
 import UIKit
 import CoreLocation
 import Photos
+import MapKit
+import UniformTypeIdentifiers
 
 // Let the system shape its edge fade around the glass, including when the
 // keyboard is being pulled down. Taps between the items belong to the chat.
@@ -255,6 +257,37 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
     let webPreviews: JournalPreviewSession
     private var parked: JournalWriter?
+    private var parkedSelection: NSRange?
+    private var liftedMenu: JournalMessageMenu? {
+        viewIfLoaded?.window?.subviews.compactMap { $0 as? JournalMessageMenu }.first
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard isCurrent, !composer.composing, presentedViewController == nil else { return [] }
+        let keys = liftedMenu == nil ? [UIKeyCommand.inputEscape] :
+            [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow, "\r", UIKeyCommand.inputEscape]
+        return keys.map {
+            let key = UIKeyCommand(input: $0, modifierFlags: [], action: #selector(escape(_:)))
+            key.wantsPriorityOverSystemBehavior = true
+            return key
+        }
+    }
+
+    @objc private func escape(_ command: UIKeyCommand) {
+        if let menu = liftedMenu { menu.key(command.input ?? ""); return }
+        if searchPage?.parent === self || calendarPage != nil { closeLookup(); return }
+        if parked != nil { clearStage() }
+        else if writer.draft.reply != nil { cancelReply() }
+        else if composer.field.isFirstResponder { composer.field.resignFirstResponder() }
+        else { backToNotes() }
+    }
+
+    private func restoreDraftSelection() {
+        if let range = parkedSelection, NSMaxRange(range) <= composer.field.textStorage.length {
+            composer.field.selectedRange = range
+        }
+        parkedSelection = nil
+    }
     private var landedMessage: String?
     private var currentKind: JournalKind? {
         didSet { if oldValue != currentKind { landedMessage = nil } }
@@ -650,7 +683,16 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if gestureRecognizer.view !== table, let editor = navigationController?.topViewController as? JournalDocument {
             return editor.canSwipeBack()
         }
+        if let backup = navigationController?.topViewController as? JournalBackupScreen, backup.running { return false }
         if gestureRecognizer.view !== table && isCurrent {
+            if searchPage?.parent === self || calendarPage != nil {
+                if gestureRecognizer === navigationController?.interactivePopGestureRecognizer { closeLookup() }
+                return false
+            }
+            if searchPage != nil || departureAnchor != nil {
+                if gestureRecognizer === navigationController?.interactivePopGestureRecognizer { backToNotes() }
+                return false
+            }
             if pendingComposer != nil { persist() }
             guard !composer.composing, !writer.saving, writer.failed == nil,
                   !composer.isRecording, !stoppingVoice else { return false }
@@ -729,6 +771,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         layoutPage()
+        layoutCalendar()
     }
 
     private var bottom: CGFloat { max(-insets.top, leading + contentHeight - table.bounds.height + insets.bottom) }
@@ -1215,7 +1258,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func showDocument(_ cell: JournalDocumentRow, at index: Int, in documents: JournalDocuments) {
         let row = rows[oppositeIndex(index)]
         cell.show(row, index: index, style: documents, open: { [weak self] in self?.openDocument(row.event) },
-                  history: { [weak self] in self?.history(row) })
+                  commands: { [weak self, weak cell] in
+            guard let self, let cell, let window = cell.window, session == nil, !stoppingVoice else { return }
+            let menu = JournalMessageMenu(source: cell.contentView, host: view, actions: actions(row))
+            _ = menu.open(in: window, press: nil, scale: 1)
+        })
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -1674,7 +1721,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func refresh(kind: JournalKind?, force: Bool, target: JournalRecord? = nil,
-                         indicate: Bool = false, matching query: String? = nil) {
+                         indicate: Bool = false, matching query: String? = nil, returning anchor: Anchor? = nil,
+                         respondingTo quote: JournalRecord? = nil) {
         if force || target != nil { navigationIntent &+= 1 }
         let intent = navigationIntent
         let pinned = target == nil && (force || atLatest)
@@ -1730,13 +1778,17 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     }
                 } else {
                     apply(Array(entries), pin: pinned, reveal: target?.message)
+                    if let anchor { restore(anchor) }
                 }
+                if let quote, canReply { reply(to: quote) }
             } catch { if ticket == request { journalError(error) } }
         }
     }
 
-    var canReply: Bool {
-        ready && !indexOpen && !sending && session == nil && parked == nil && !stoppingVoice &&
+    var canReply: Bool { !indexOpen && canStartReply }
+
+    private var canStartReply: Bool {
+        ready && !sending && session == nil && parked == nil && !stoppingVoice &&
             !composer.isRecording && !composer.composing && isCurrent
     }
 
@@ -1849,39 +1901,61 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             if let error = owner.failed { journalError(error); return }
             writer = prior
             parked = nil
+            watchWriter()
             original = JournalBody(kind: .text, text: "")
             composer.configure(writer.draft)
+            restoreDraftSelection()
         }
     }
 
-    // Editing the current entry and picking a version in History both
-    // target a specific set of parents. An offline draft can predate either.
-    private func chosenDraft(_ initial: JournalDraft) async throws -> JournalDraft? {
-        guard let saved = try await store.draft(initial.key) else { return nil }
-        guard saved.parents != initial.parents else { return saved }
-        guard presentedViewController == nil && isCurrent else {
-            throw CancellationError()
+    // Reopen the durable draft immediately. Only an explicit replacement
+    // consumes its token, after the chosen version is fully available.
+    private func offerReplacement(_ owner: JournalWriter, event: JournalRecord, initial: JournalDraft) {
+        owner.review = { [weak self, weak owner] in
+            guard let self, let owner, let nav = navigationController, owner.failed == nil else { return }
+            guard (writer === owner && isCurrent) || nav.topViewController is JournalDocument else { return }
+            let page = JournalRevision(store: store, event: event)
+            page.editTitle = "Replace draft"
+            page.edit = { [weak self, weak owner, weak page] _ in
+                guard let self, let owner, let page, page.navigationController?.topViewController === page else { return }
+                // The preview keeps the consequence visible until Back or confirmation.
+                page.navigationItem.prompt = "Replace the unsent draft? Sent versions stay in History."
+                page.navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Confirm replacement", primaryAction: UIAction { [weak self, weak page] _ in
+                    guard let self, let page else { return }
+                    page.navigationItem.rightBarButtonItem?.isEnabled = false
+                    Task { [self] in
+                        defer { page.navigationItem.rightBarButtonItem?.isEnabled = true }
+                        do { try await self.replaceDraft(owner, event: event, initial: initial, page: page) }
+                        catch { page.navigationItem.prompt = error.localizedDescription }
+                    }
+                })
+            }
+            nav.pushViewController(page, animated: JournalChrome.moving)
         }
-        let resume: Bool? = await withCheckedContinuation { choice in
-            let alert = UIAlertController(title: "Resume your draft?",
-                                          message: "This draft started from another version. Resuming keeps both versions. Replacing discards the draft.",
-                                          preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Resume draft", style: .default) { _ in choice.resume(returning: true) })
-            alert.addAction(UIAlertAction(title: "Replace draft", style: .destructive) { _ in choice.resume(returning: false) })
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in choice.resume(returning: nil) })
-            present(alert, animated: true)
+    }
+
+    private func replaceDraft(_ owner: JournalWriter, event: JournalRecord, initial: JournalDraft,
+                              page: JournalRevision) async throws {
+        await owner.flush()
+        if let error = owner.failed { throw error }
+        var next = initial
+        if initial.markdown != nil {
+            next.name = event.body.title
+            next.markdown = try await store.markdown(event)
         }
-        guard let resume else { throw CancellationError() }
-        if resume { return saved }
-        // Never discard the only editable text to open a version that has
-        // not yet downloaded or whose source is unavailable.
-        if initial.markdown != nil, let id = initial.parents.first {
-            guard let target = try await store.event(id) else { throw JournalProblem.missing }
-            _ = try await store.markdown(target)
+        guard let nav = page.navigationController, nav.topViewController === page else { return }
+        try await store.save(next, replacing: owner.draft.token)
+        guard nav.topViewController === page else { return }
+        nav.popToViewController(self, animated: false)
+        if writer === owner, let prior = parked {
+            writer = prior
+            parked = nil
+            original = JournalBody(kind: .text, text: "")
+            watchWriter()
+            composer.configure(prior.draft)
+            restoreDraftSelection()
         }
-        try await store.discard(initial.key, token: saved.token)
-        guard try await store.draft(initial.key) == nil else { throw JournalProblem.changed }
-        return nil
+        edit(event, parents: initial.parents)
     }
 
     private func edit(_ event: JournalRecord, parents: [String]? = nil) {
@@ -1896,14 +1970,17 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 guard stillHere(owner, ticket), session == nil else { return }
                 if let error = owner.failed { throw error }
                 let initial = JournalDraft(body: event.body, parents: parents ?? [event.id], base: event.message)
-                let draft = try await chosenDraft(initial)
+                let draft = try await store.draft(initial.key)
                 let first: JournalRecord?
                 if let base = draft?.parents.first { first = try await store.event(base) }
                 else { first = event }
                 guard stillHere(owner, ticket), session == nil, !indexOpen else { return }
-                if parked == nil { parked = writer }
+                if parked == nil { parked = writer; parkedSelection = composer.field.selectedRange }
                 writer = JournalWriter(store: store, initial: draft ?? initial, restored: draft != nil)
-                if let draft, draft.parents != initial.parents { writer.earlierDraft = first?.editDate }
+                if let draft, draft.parents != initial.parents {
+                    writer.earlierDraft = first?.editDate ?? event.editDate
+                    offerReplacement(writer, event: event, initial: initial)
+                }
                 original = first?.body ?? event.body
                 watchWriter()
                 composer.configure(writer.draft)
@@ -1947,6 +2024,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         // slot again after its previous owner has committed or failed.
         composer.busy(true, allowTyping: true)
         composer.configure(writer.draft)
+        if editing { restoreDraftSelection() }
         Task { [self] in
             do {
                 let result = try await submitted.send(continuingWith: editing ? nil : writer)
@@ -1966,6 +2044,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     writer.draft.body.text = text
                     writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.following == nil
                                 && writer.draft.reply == nil)
+                    parkedSelection = composer.field.selectedRange
                     parked = writer
                 } else {
                     // Keep both the failed attachment/caption and the next
@@ -2040,7 +2119,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         Task { [self] in
             do {
                 let initial = JournalDraft(parents: parents ?? (record.map { [$0.id] } ?? []), name: "", markdown: "", base: record?.message)
-                let saved = readOnly ? nil : try await chosenDraft(initial)
+                let saved = readOnly ? nil : try await store.draft(initial.key)
                 let base: JournalRecord?
                 if let baseID = saved?.parents.first {
                     guard let event = try await store.event(baseID) else { throw JournalProblem.missing }
@@ -2059,7 +2138,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 value.name = base?.body.title ?? ""
                 value.markdown = text
                 let author = JournalWriter(store: store, initial: saved ?? value, restored: saved != nil)
-                if let saved, saved.parents != initial.parents { author.earlierDraft = base?.editDate }
+                if let saved, let record, saved.parents != initial.parents {
+                    author.earlierDraft = base?.editDate
+                    offerReplacement(author, event: record, initial: initial)
+                }
                 let editor = JournalDocument(author, record: base, name: value.name ?? "", markdown: text, readOnly: readOnly)
                 editor.sent = { [weak self] entry in self?.sent(entry, edit: record != nil) }
                 // Capture can also start while the document bytes load.
@@ -2088,6 +2170,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             UIAction(title: label, image: UIImage(systemName: symbol), state: currentKind == kind ? .on : .off) { [weak self] _ in
                 guard let self else { return }
                 guard !sending, session == nil else { return }
+                if kind != currentKind {
+                    departureAnchor = nil
+                    searchPage = nil
+                    back.accessibilityLabel = "Back to Notes"
+                }
                 if kind == .document {
                     composer.endEditing(true)
                     persist()
@@ -2098,7 +2185,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let sync = UIAction(title: "Sync & backup", image: UIImage(systemName: syncIssue ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath")) { [weak self] _ in
             guard let self else { return }
             guard ready else { return }
-            showSheet(JournalBackupScreen(link: link, preview: demo || store.sampleOnly))
+            pushPage(JournalBackupScreen(link: link, preview: demo || store.sampleOnly))
         }
         if syncIssue { sync.subtitle = "Needs attention" }
         heading.accessibilityHint = syncIssue ? "Journal sync needs attention" : nil
@@ -2165,60 +2252,75 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     func offerPreview(for row: JournalEntry, urls: [URL]) {
-        guard let index = rows.firstIndex(where: { $0.event.id == row.event.id }) else { return }
-        let allowed = JournalLinkPreviews.candidates(in: row.body.text)
+        guard isCurrent, !urls.isEmpty, urls.allSatisfy(JournalLinkPreviews.candidates(in: row.body.text).contains),
+              let index = rows.firstIndex(where: { $0.event.id == row.event.id }) else { return }
+        let menu = UIEditMenuInteraction(delegate: self)
+        previewChoice = (row, urls, menu)
+        table.addInteraction(menu)
         let rect = table.rectForRow(at: IndexPath(row: index, section: JournalTable.messages)).intersection(table.bounds)
-        previewSheet(urls.filter { allowed.contains($0) }, source: table, rect: rect) { [weak self] url in
-            guard let self, isCurrent, UIApplication.shared.applicationState == .active,
-                  rows.contains(where: { $0.event.id == row.event.id }) else { return }
-            savePreview(.show(url), message: row.id, revision: row.event.id) { [weak self] in
-                guard let self, isCurrent, UIApplication.shared.applicationState == .active else { return }
-                webPreviews.request(url)
-            }
-        }
+        menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: rect.midX, y: rect.midY)))
     }
 
-    func offerPreview(for owner: JournalWriter) {
-        guard owner === writer, !sending, session == nil, !composer.composing, !composer.isRecording,
-              owner.draft.body.kind == .text, journalSameText(owner.draft.body.text, composer.field.text)
-        else { return }
-        let urls = JournalLinkPreviews.candidates(in: owner.draft.body.text)
-        previewSheet(urls, source: composer.field, rect: composer.field.bounds) { [weak self, weak owner] url in
-            guard let owner else { return }
-            self?.choosePreview(url, owner: owner)
-        }
-    }
-
-    private func previewSheet(_ urls: [URL], source: UIView, rect: CGRect, choose: @escaping (URL) -> Void) {
-        guard isCurrent, !indexOpen, !urls.isEmpty, presentedViewController == nil else { return }
-        let sheet = UIAlertController(title: "Show Preview", message: JournalPreviewSession.disclosure, preferredStyle: .actionSheet)
-        for url in urls {
-            sheet.addAction(UIAlertAction(title: url.absoluteString, style: .default) { _ in choose(url) })
-        }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        if let anchor = sheet.popoverPresentationController {
-            anchor.sourceView = source
-            anchor.sourceRect = rect
-        }
-        present(sheet, animated: true)
-    }
-
+    private var previewChoice: (JournalEntry, [URL], UIEditMenuInteraction)?
     private func actions(_ row: JournalEntry) -> [JournalMessageAction] {
         var items = [JournalMessageAction]()
-        if canReply {
+        if canStartReply {
             items.append(JournalMessageAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] in
-                self?.reply(to: row.event)
+                guard let self, canStartReply else { return }
+                if indexOpen {
+                    rememberPosition()
+                    back.accessibilityLabel = "Back to Documents"
+                    refresh(kind: nil, force: false, target: row.event, indicate: true, respondingTo: row.event)
+                } else { reply(to: row.event) }
             })
         }
-        if let badge = layouts.first(where: { $0.row.event.id == row.event.id })?.badge {
-            items.append(JournalMessageAction(title: badge, image: UIImage(systemName: "text.append")) { [weak self] in
-                self?.expand(row.event)
-            })
+        let body = row.body
+        func add(_ title: String, _ symbol: String, _ perform: @escaping () -> Void) {
+            items.append(JournalMessageAction(title: title, image: UIImage(systemName: symbol), run: perform))
+        }
+        if body.kind == .document {
+            items.insert(JournalMessageAction(title: "Open", image: UIImage(systemName: "doc.text")) { [weak self] in
+                self?.openDocument(row.event)
+            }, at: 0)
+        }
+        if body.kind == .place, let lat = body.latitude, let lon = body.longitude {
+            add("Open in Maps", "map") {
+                let pin: MKMapItem
+                if #available(iOS 26, *) {
+                    pin = MKMapItem(location: CLLocation(latitude: lat, longitude: lon), address: nil)
+                } else {
+                    pin = MKMapItem(placemark: MKPlacemark(coordinate: .init(latitude: lat, longitude: lon)))
+                }
+                pin.name = body.label
+                pin.openInMaps()
+            }
+            add("Copy coordinates", "location") { [weak self] in self?.copy("\(lat), \(lon)") }
+        }
+        if body.kind != .document {
+            add(body.kind == .text ? "Edit" : "Edit caption", "pencil") { [weak self] in self?.edit(row.event) }
         }
         if let transcript = row.transcript {
-            items.append(JournalMessageAction(title: "Copy transcript", image: UIImage(systemName: "text.quote")) {
-                UIPasteboard.general.string = transcript
-            })
+            add("Copy transcript", "text.quote") { [weak self] in self?.copy(transcript) }
+        }
+        if body.kind == .document {
+            add("Copy text", "doc.on.doc") { [weak self] in
+                guard let self else { return }
+                Task {
+                    do { self.copy(try await self.store.markdown(row.event)) }
+                    catch { self.journalError(error) }
+                }
+            }
+            add("Export Markdown", "square.and.arrow.up") { [weak self] in self?.shareOriginals(row) }
+        } else if !body.text.isEmpty {
+            add(body.kind == .text ? "Copy text" : "Copy caption", "doc.on.doc") { [weak self] in self?.copy(body.text) }
+        }
+        if body.kind == .voice || body.kind == .photos {
+            add((body.photos?.count ?? 1) > 1 ? "Save originals" : "Save original", "square.and.arrow.down") {
+                [weak self] in self?.shareOriginals(row)
+            }
+        }
+        if let badge = layouts.first(where: { $0.row.event.id == row.event.id })?.badge {
+            add(badge, "text.append") { [weak self] in self?.expand(row.event) }
         }
         if row.body.kind == .text {
             // Reading and importing never trigger this. Only a held message
@@ -2238,46 +2340,98 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 })
             }
         }
-        if row.body.kind == .document {
-            items.append(JournalMessageAction(title: "Open", image: UIImage(systemName: "doc.text")) { [weak self] in self?.openDocument(row.event) })
-        } else {
-            items.append(JournalMessageAction(title: row.body.kind == .text ? "Edit" : "Edit caption", image: UIImage(systemName: "pencil")) {
-                [weak self] in self?.edit(row.event)
-            })
-        }
-        if !row.body.text.isEmpty || row.body.kind == .document {
-            items.append(JournalMessageAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] in
-                guard let self else { return }
-                Task { [self] in
-                    do {
-                        let text = row.body.kind == .document ? try await self.store.markdown(row.event) : row.body.text
-                        UIPasteboard.general.string = text
-                    } catch { self.journalError(error) }
-                }
-            })
-        }
         items.append(JournalMessageAction(title: "History", image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] in self?.history(row) })
         return items
+    }
+
+    private func copy(_ text: String) {
+        UIPasteboard.general.string = text
+        if notice.button.isHidden { notice.show("Copied", image: "checkmark", duration: 1.5) {} }
+    }
+
+    private func shareOriginals(_ row: JournalEntry) {
+        let files = row.body.photos?.map(\.file) ?? row.body.file.map { [$0] } ?? []
+        guard !files.isEmpty else { return }
+        Task { [self] in
+            do {
+                let urls = try await store.exportOriginals(files, kind: row.body.kind)
+                let remove = { try? FileManager.default.removeItem(at: urls[0].deletingLastPathComponent()) }
+                guard isCurrent, presentedViewController == nil else { _ = remove(); return }
+                let share = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+                share.popoverPresentationController?.sourceView = heading
+                share.completionWithItemsHandler = { _, _, _, _ in _ = remove() }
+                present(share, animated: JournalChrome.moving)
+            } catch { journalError(error) }
+        }
     }
 
     private func revealResult(_ record: JournalRecord, matching query: String? = nil) {
         refresh(kind: currentKind, force: false, target: record, indicate: true, matching: query)
     }
 
+    private var searchPage: JournalSheet?
+    private var calendarPage: UINavigationController?
+    private let shade = UIButton(type: .custom)
+    private var departureAnchor: (Anchor, JournalRecord, JournalKind?)?
+
+    private func rememberPosition() {
+        guard departureAnchor == nil, let anchor = readingAnchor(),
+              let row = rows.first(where: { $0.id == anchor.id }) else { return }
+        departureAnchor = (anchor, row.event, currentKind)
+    }
+
+    private func detach(_ page: UIViewController) {
+        page.willMove(toParent: nil)
+        page.view.removeFromSuperview()
+        page.removeFromParent()
+        for part in [table, header, composer] as [UIView] { part.accessibilityElementsHidden = false }
+        table.scrollsToTop = true
+    }
+
+    private func closeLookup() {
+        if let calendarPage {
+            detach(calendarPage)
+            shade.removeFromSuperview()
+            self.calendarPage = nil
+        } else if let searchPage, searchPage.parent === self {
+            detach(searchPage)
+            self.searchPage = nil
+            if departureAnchor != nil { returnToPosition() }
+        }
+    }
+
+    private func returnToPosition() {
+        guard let (anchor, event, kind) = departureAnchor else { return }
+        departureAnchor = nil
+        back.accessibilityLabel = "Back to Notes"
+        refresh(kind: kind, force: false, target: event, returning: anchor)
+    }
+
     private func search() {
         guard ready && session == nil && presentedViewController == nil else { return }
         endScroll()
-        let results = JournalSheet(store: store, kind: currentKind)
-        results.pick = { [weak self] entry, query in self?.revealResult(entry.event, matching: query) }
-        // Search has its own header and no navigation stack. Hand off
-        // directly to its field, including when the composer has focus.
-        results.modalPresentationStyle = .pageSheet
-        if let sheet = results.sheetPresentationController {
-            sheet.detents = [.large()]
-            sheet.prefersGrabberVisible = true
+        if waitForVoice({ $0.search() }) { return }
+        guard calendarPage == nil, searchPage?.parent == nil else { return }
+        if searchPage == nil { rememberPosition() }
+        let results = searchPage ?? JournalSheet(store: store, kind: currentKind)
+        searchPage = results
+        results.close = { [weak self] in self?.closeLookup() }
+        results.pick = { [weak self, weak results] entry, query in
+            guard let self, let results, results.parent === self else { return }
+            detach(results)
+            back.accessibilityLabel = "Back to search results"
+            revealResult(entry.event, matching: query)
         }
+        table.scrollsToTop = false
+        for part in [table, header, composer] as [UIView] { part.accessibilityElementsHidden = true }
         results.focusTrace.begin(in: view)
-        present(results, animated: true)
+        addChild(results)
+        results.view.frame = view.bounds
+        results.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        results.view.accessibilityViewIsModal = true
+        view.addSubview(results.view)
+        results.didMove(toParent: self)
+        results.resume()
     }
 
     // A date that has crossed the top of the viewport stays reachable
@@ -2322,6 +2476,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func backToNotes() {
+        if searchPage != nil { search(); return }
+        if departureAnchor != nil { returnToPosition(); return }
         guard let nav = navigationController, nav.topViewController === self,
               nav.transitionCoordinator == nil else { return }
         let leave: () -> Void = { [weak self, weak nav] in
@@ -2346,40 +2502,68 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let visible = focused ?? table.message(at: CGPoint(x: table.bounds.midX, y: middle + table.contentOffset.y))
         let anchor = visible.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil }
         let picker = JournalCalendar(store: store, kind: currentKind, anchor: stamp ?? anchor ?? rows.last?.event)
-        picker.pick = { [weak self] record in self?.revealResult(record) }
-        showSheet(picker)
+        if waitForVoice({ $0.jumpToDate(stamp) }) { return }
+        guard calendarPage == nil else { return }
+        view.endEditing(true)
+        picker.close = { [weak self] in self?.closeLookup() }
+        picker.pick = { [weak self] record in
+            guard let self else { return }
+            rememberPosition()
+            closeLookup()
+            back.accessibilityLabel = searchPage == nil ? "Back to previous entry" : "Back to search results"
+            revealResult(record)
+        }
+        shade.frame = view.bounds
+        shade.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        shade.accessibilityLabel = "Close calendar"
+        shade.removeTarget(self, action: #selector(closeCalendar), for: .touchUpInside)
+        shade.addTarget(self, action: #selector(closeCalendar), for: .touchUpInside)
+        view.addSubview(shade)
+        let nav = UINavigationController(rootViewController: picker)
+        calendarPage = nav
+        addChild(nav)
+        nav.view.layer.cornerRadius = 20
+        nav.view.clipsToBounds = true
+        nav.view.layer.borderColor = UIColor.separator.cgColor
+        nav.view.layer.borderWidth = 0.5
+        nav.view.accessibilityViewIsModal = true
+        view.addSubview(nav.view)
+        layoutCalendar()
+        nav.didMove(toParent: self)
+    }
+
+    @objc private func closeCalendar() { closeLookup() }
+
+    private func layoutCalendar() {
+        guard let nav = calendarPage, let calendar = nav.topViewController as? JournalCalendar else { return }
+        let area = view.safeAreaLayoutGuide.layoutFrame
+        let width = min(area.width - 16, 464)
+        let top = min(header.frame.maxY + 4, max(area.minY, area.maxY - calendar.preferredHeight(in: width)))
+        nav.view.frame = CGRect(x: area.midX - width / 2, y: top, width: width,
+                                height: min(area.maxY - top, calendar.preferredHeight(in: width)))
     }
 
     private func history(_ entry: JournalEntry) {
         let details = JournalSheet(store: store, item: entry)
-        details.pick = { [weak self] item, _ in
-            if item.body.kind == .document { self?.openDocument(item.event, readOnly: true) }
-            else { self?.edit(item.event, parents: [item.event.id]) }
-        }
+        details.pick = { [weak self] item, _ in self?.startFromHistory(item.event, parents: [item.event.id]) }
         details.resolve = { [weak self] event in
-            let parents = [event.id] + entry.tips.filter { $0 != event.id }
-            self?.edit(event, parents: parents)
+            self?.startFromHistory(event, parents: [event.id] + entry.tips.filter { $0 != event.id })
         }
-        showSheet(details)
+        pushPage(details)
     }
 
-    private func showSheet(_ screen: UIViewController) {
-        let nav = UINavigationController(rootViewController: screen)
-        nav.navigationBar.tintColor = .label
-        nav.modalPresentationStyle = .pageSheet
-        if let sheet = nav.sheetPresentationController {
-            if let calendar = screen as? JournalCalendar {
-                let measured = calendar.preferredHeight(in: view.bounds.width)
-                let date = UISheetPresentationController.Detent.Identifier("journal.date")
-                sheet.detents = [.custom(identifier: date) { min(measured, $0.maximumDetentValue) }, .large()]
-                sheet.selectedDetentIdentifier = date
-            } else {
-                sheet.detents = [.medium(), .large()]
-                sheet.selectedDetentIdentifier = .medium
-            }
-            sheet.prefersGrabberVisible = true
-        }
-        present(nav, animated: true)
+    private func startFromHistory(_ event: JournalRecord, parents: [String]) {
+        guard let nav = navigationController else { return }
+        nav.popToViewController(self, animated: false)
+        if indexOpen && event.body.kind != .document { return }
+        edit(event, parents: parents)
+    }
+
+    private func pushPage(_ screen: UIViewController) {
+        if waitForVoice({ $0.pushPage(screen) }) { return }
+        guard isCurrent, presentedViewController == nil else { return }
+        navigationItem.backButtonDisplayMode = .minimal
+        navigationController?.pushViewController(screen, animated: JournalChrome.moving)
     }
 
     private func fail(_ reason: String?) {
@@ -2605,6 +2789,53 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 }
 
+#endif
+
+#if os(iOS)
+extension JournalView: @MainActor UIEditMenuInteractionDelegate {
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
+        guard let (row, urls, menu) = previewChoice, menu === interaction else { return nil }
+        return UIMenu(children: [UIMenu(title: JournalPreviewSession.disclosure, options: .displayInline, children: urls.map { url in
+            UIAction(title: url.host ?? "", subtitle: url.path, image: UIImage(systemName: "link")) { [weak self] _ in
+                guard let self, isCurrent, UIApplication.shared.applicationState == .active,
+                      rows.contains(where: { $0.event.id == row.event.id }) else { return }
+                savePreview(.show(url), message: row.id, revision: row.event.id) { [weak self] in
+                    guard let self, isCurrent, UIApplication.shared.applicationState == .active else { return }
+                    webPreviews.request(url)
+                }
+            }
+        })])
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, willDismissMenuFor configuration: UIEditMenuConfiguration,
+                             animator: UIEditMenuInteractionAnimating) {
+        animator.addCompletion { [weak self] in
+            self?.table.removeInteraction(interaction)
+            if self?.previewChoice?.2 === interaction { self?.previewChoice = nil }
+        }
+    }
+}
+#endif
+
+#if os(iOS)
+private extension JournalLocal {
+    func exportOriginals(_ files: [JournalFile], kind: JournalKind) throws -> [URL] {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        do {
+            return try files.enumerated().map { index, file in
+                let ext = kind == .document ? "md" : (UTType(mimeType: file.type)?.preferredFilenameExtension ?? "bin")
+                let url = directory.appending(path: "Journal \(index + 1).\(ext)")
+                try bytes(file).write(to: url, options: .completeFileProtection)
+                return url
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+}
 #endif
 
 #if os(iOS) && targetEnvironment(simulator)
