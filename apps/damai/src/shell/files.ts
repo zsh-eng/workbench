@@ -4,7 +4,7 @@ import { move } from "../vault/rename";
 import { escapeWiki } from "../search/links";
 import type { Entry } from "../vault/types";
 import { Navigation } from "./navigation";
-import { rememberProfile, type Layer } from "./workspace";
+import { loadManaged, rememberProfile, type Layer } from "./workspace";
 
 type SelectionTarget = {
   pane: string;
@@ -173,7 +173,7 @@ export class Files extends Navigation {
     };
     try {
       const { readArchive } = await import("../vault/archive");
-      const { Vault } = await import("../vault/store");
+      const { Vault } = await loadManaged();
       const { settings, entries, files, checkpoints } = await readArchive(file, signal);
       signal.throwIfAborted();
       const vault = await Vault.open(profile.id);

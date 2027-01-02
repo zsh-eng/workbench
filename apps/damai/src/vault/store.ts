@@ -5,29 +5,14 @@ import { ImageFrames, readFrame, type Frame } from "./imageFrames";
 import { incomingEdits, mergeEntries, type Edit } from "./records";
 import { PathConflict, PathIndex } from "./paths";
 import type { Entry, Hub } from "./types";
+import { advanceDraft, StaleFile, type Draft } from "./write-state";
+
+export { advanceDraft, StaleFile, type Draft };
 
 // Local presentation hints stay out of the file, sync payload and its revision.
 type Row = { entry: Entry; revision: number; frame?: Frame; checkpoint?: string; edits?: Edit[] };
 type Pending = { id: string; token: string };
 export type Binding = { hub: Hub; origin: string; cursor: number; generation: string };
-export type Draft = {
-  actor: string;
-  token: string;
-  order?: number;
-  separate?: boolean;
-  id: string;
-  at: number;
-  text: string;
-  base: Entry;
-  edits?: Edit[];
-  // If the preceding checkpoint succeeds, the remainder starts there.
-  // If it fails, edits still cover the entire draft from the old base.
-  after?: { token: string; edits: Edit[] };
-};
-export function advanceDraft(draft: Draft, token: string, base: Entry): Draft {
-  const edits = draft.after?.token === token ? draft.after.edits : undefined;
-  return { ...draft, base, edits, after: undefined };
-}
 interface Schema extends DBSchema {
   entries: { key: string; value: Row };
   objects: { key: string; value: Blob | ArrayBuffer };
@@ -37,11 +22,6 @@ interface Schema extends DBSchema {
   history: { key: [string, number]; value: RestorePoint };
 }
 type DB = IDBPDatabase<Schema>;
-export class StaleFile extends Error {
-  constructor() {
-    super("A related file changed. Try again.");
-  }
-}
 export type Commit = {
   /** Text offsets in a rename and the base used for crash recovery must
    * still be current under the same lock as the writes they authorize. */

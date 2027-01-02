@@ -1,3 +1,4 @@
+import { pluginBoundaries } from "./scripts/plugin-boundaries";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { defineConfig, lazyPlugins } from "vite-plus";
@@ -17,6 +18,7 @@ export default defineConfig({
           cssInjectionTarget: (file) => /(^|\/)(index|main)-[\w-]{8,}\.css$/.test(file),
         }),
         react(),
+        pluginBoundaries(),
         pdfResources(dirname(require.resolve("pdfjs-dist/package.json"))),
         VitePWA({
           registerType: "prompt",

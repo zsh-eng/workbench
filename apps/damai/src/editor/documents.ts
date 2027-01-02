@@ -9,7 +9,7 @@ import {
   incomingEdits,
   newNote,
 } from "../vault/records";
-import { advanceDraft, StaleFile, type Draft } from "../vault/store";
+import { advanceDraft, StaleFile, type Draft } from "../vault/write-state";
 import type { Entry } from "../vault/types";
 import { WriterClient, type Writer } from "./writer";
 

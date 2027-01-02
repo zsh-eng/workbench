@@ -1,6 +1,7 @@
 import { openDB, type IDBPDatabase, type DBSchema } from "idb";
 import type { VaultBackend } from "./backend";
-import { StaleFile, type Commit, type Draft, type Listener } from "./store";
+import type { Commit, Listener } from "./store";
+import { StaleFile, type Draft } from "./write-state";
 import { Departures } from "./departure";
 import { ImageFrames } from "./imageFrames";
 import { displayName, newNote, sha } from "./records";

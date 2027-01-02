@@ -4,6 +4,8 @@ import { RemoteLocked, type Remote } from "./remote";
 import type { Entry, Hub } from "./types";
 import type { Binding, Vault } from "./store";
 
+export { signInUrl } from "./hosted-auth";
+
 type Packet = { id: string; data: string };
 type Content = { entry: Entry; delta?: string; blobs?: string[]; blobId?: string };
 type Manifest = { generation: string; id: string; blobs: string[] };

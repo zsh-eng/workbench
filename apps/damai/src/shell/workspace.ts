@@ -1,7 +1,8 @@
 import { readView, saveView } from "./viewStorage";
 import { tree } from "./tree";
 import { Sync } from "../vault/sync";
-import { Vault } from "../vault/store";
+import { plugin } from "../plugins";
+import { prepareLoro } from "../vault/records";
 import type { VaultBackend } from "../vault/backend";
 import { defaults, restoreSettings, validateSettings, type Settings } from "../vault/settings";
 import { seedSample, prepareSample } from "../vault/sample";
@@ -22,6 +23,9 @@ import {
   sharedLayout,
   type Layout,
 } from "./layout";
+
+const loadFolder = plugin("folder", () => import("../vault/folder"));
+export const loadManaged = plugin("managed", () => import("../vault/store"));
 
 type VaultResults = {
   query: string;
@@ -288,11 +292,12 @@ export class Workspace {
   }
   static async open(profile?: Profile) {
     if (!profile && new URL(location.href).searchParams.get("folder") === "1") {
-      const { FolderVault } = await import("../vault/folder");
+      const { FolderVault } = await loadFolder();
       const folder = await FolderVault.open();
       return Workspace.openBackend(folder, { id: folder.key, name: folder.label });
     }
     profile ??= chooseProfile();
+    const [{ Vault }] = await Promise.all([loadManaged(), prepareLoro()]);
     const vault = await Vault.open(profile.id);
     let first: string | undefined;
     if (useSample(profile.id) && !vault.entries.size) {

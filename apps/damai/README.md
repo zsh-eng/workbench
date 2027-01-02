@@ -23,9 +23,9 @@ Notes and Journal do not check for an account, contact a hub or load
 external previews on their own. Folder mode additionally reads and writes
 files through its loopback server. The browser loads fonts, formatters,
 PDF components and Markdown assets locally. The managed web app can
-refresh its offline cache from the same site.
+refresh its offline cache from the same site. See [plugin loading and measurements](PLUGINS.md).
 
-Opening sync settings makes no request. **Check connection** contacts
+Opening sync settings can load local code without contacting the sync server. **Check connection** contacts
 the selected service. **Sign in** opens the account site. Connecting a
 vault authorizes ongoing sync, including retries after coming online.
 Disconnect to stop it. Journal pairing is separate. Opening a link,
@@ -139,8 +139,8 @@ diagram. Press Escape to cancel or Enter to edit the match.
   under the cursor. Put a language such as `ts` after the opening fence.
   Both commands work in Journal documents. One undo reverses a format.
 
-[Oxfmt](oxfmt/README.md) loads locally in a worker when the desktop app
-is idle. Only explicit format commands send text to the worker.
+[Oxfmt](oxfmt/README.md) loads locally in a worker on the first format
+command. Later commands reuse an idle worker.
 Supported languages include
 JavaScript, TypeScript, JSX, TSX, JSON, JSONC, JSON5, HTML, CSS, Less, SCSS, YAML
 and Markdown. Other languages can have syntax colors without a formatter.

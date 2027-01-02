@@ -1,3 +1,4 @@
+import { plugin } from "../plugins";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { Download, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
@@ -59,10 +60,12 @@ export function fileSize(n: number) {
 }
 type AssetProps = { entry: Entry; c: Controller };
 
+const loadPdf = plugin("pdf", () => import("./Pdf"));
+
 // Keep the download available even when a previous offline install is
 // missing the preview chunk.
 const Pdf = lazy(() =>
-  import("./Pdf").catch(() => ({ default: ({ children }: { children: ReactNode }) => children })),
+  loadPdf().catch(() => ({ default: ({ children }: { children: ReactNode }) => children })),
 );
 
 export function Asset({ entry, c, pane, tab }: AssetProps & { pane: string; tab: string }) {

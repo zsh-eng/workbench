@@ -1,6 +1,7 @@
 import { reconcileText } from "@workbench/markdown-editor/reconcile";
 import type { Cursor, LoroDoc, VersionVector } from "loro-crdt/web";
 import { z } from "zod/mini";
+import { plugin } from "../plugins";
 import type { Entry, Stamp } from "./types";
 
 const stamp = z.object({
@@ -139,6 +140,24 @@ export class EngineUnavailable extends Error {
   }
 }
 
+// Resolve the browser module only in Vite. The CLI and server run this
+// file directly in Bun, where the browser-only WASM URL is not a module.
+const loadWeb = plugin("loro", () => {
+  const browser = import.meta.glob<typeof import("./web-engine")>("./web-engine.ts");
+  return browser["./web-engine.ts"]();
+});
+
+// Load just the JS bindings alongside the managed provider. WebKit can
+// block module requests on the first offline edit. The browser may also
+// cache failed JS imports. Surface the normal reload/recovery screen
+// before accepting edits if a required module is missing.
+export function prepareLoro() {
+  if (import.meta.env?.SSR ?? typeof window === "undefined") return;
+  return loadWeb().catch((cause) => {
+    throw Error("Couldn’t load the editing engine. Reconnect and try again.", { cause });
+  });
+}
+
 async function engine() {
   if (import.meta.env?.SSR ?? typeof window === "undefined")
     return (await import("loro-crdt/nodejs")) as unknown as {
@@ -147,13 +166,8 @@ async function engine() {
       VersionVector: typeof VersionVector;
     };
 
-  // Resolve only in Vite. The CLI and server run this same file directly
-  // in Bun, where the browser-only WASM URL is not a module.
-  const browser = import.meta.glob<typeof import("./web-engine")>("./web-engine.ts", {
-    eager: true,
-  });
   try {
-    return await browser["./web-engine.ts"].load();
+    return await (await loadWeb()).load();
   } catch (error) {
     throw new EngineUnavailable(error);
   }

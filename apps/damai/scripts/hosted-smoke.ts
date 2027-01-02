@@ -55,20 +55,6 @@ async function start(cwd: string, command: string[], address: string) {
     .toBe(200);
 }
 
-// A desktop workspace loads the formatter on idle. Wait before navigating
-// away from the sample and before going offline. WebKit can otherwise
-// abort a pending worker module fetch when the document goes away.
-async function ready(page: Page) {
-  await expect
-    .poll(
-      async () => {
-        const worker = page.workers().find((w) => w.url().includes("format.worker"));
-        return worker?.evaluate(() => typeof self.onmessage === "function").catch(() => false);
-      },
-      { timeout: 15000 },
-    )
-    .toBe(true);
-}
 async function connect(page: Page, first: boolean) {
   page.setDefaultTimeout(15_000);
   await page.goto(api + "/login?returnTo=" + encodeURIComponent(web));
@@ -77,7 +63,6 @@ async function connect(page: Page, first: boolean) {
   await button(page, first ? "Create local account" : "Sign in").click();
   await page.waitForURL(web + "/**");
   await expect(editor(page)).toBeVisible({ timeout: 30_000 });
-  await ready(page);
   await run(page, "New vault");
   await page.getByRole("textbox", { name: "New vault" }).fill("Local sandbox");
   await Promise.all([page.waitForURL("**/?vault=*"), key(page, "Enter")]);
@@ -173,7 +158,6 @@ try {
     await expect(editor(a)).toContainText(text + " Second device.", { timeout: 20_000 });
     const deliveryMs = Math.round(performance.now() - start);
     await expect.poll(() => hints.length).toBeGreaterThanOrEqual(2);
-    await Promise.all([ready(a), ready(b)]);
     // Both devices edit offline. Lose the reply to A's first committed
     // push, then require an exact ciphertext replay after reconnecting.
     for (const page of [a, b]) await page.context().setOffline(true);

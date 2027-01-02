@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import {
   Check,
@@ -33,9 +33,10 @@ import {
   validateChord,
 } from "./commands";
 import type { Controller } from "./controller";
-import { signInUrl } from "../vault/hosted-auth";
-import { newVaultKey, reviewHosted } from "../vault/hosted";
+import { plugin } from "../plugins";
 import { fileSize } from "./Asset";
+
+const loadHosted = plugin("hosted", () => import("../vault/hosted"));
 
 const s = stylex.create({
   root: {
@@ -839,6 +840,26 @@ function ConnectionForm({
     [error, failure] = useState("");
   const [config, preview] = useState<Awaited<ReturnType<typeof sync.config>>>();
   const paired = !!binding && phase !== "locked";
+  const [hosted, setHosted] = useState<Awaited<ReturnType<typeof loadHosted>>>();
+  const [attempt, retry] = useState(0);
+  const wantHosted = !!w.vault.replica && cloud && !paired && (!native || !!native.hubOrigin);
+  // Load local code when Workbench is selected. Sign-in must still open
+  // its window synchronously within the user gesture, including on Safari.
+  useEffect(() => {
+    if (!wantHosted || hosted) return;
+    let active = true;
+    void loadHosted().then(
+      (provider) => {
+        if (active) setHosted(provider);
+      },
+      () => {
+        if (active) failure("Couldn’t load Workbench sync.");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [wantHosted, hosted, attempt]);
   function run(task: () => Promise<void>) {
     working(true);
     failure("");
@@ -972,14 +993,25 @@ function ConnectionForm({
                 }}
               />
             </label>
-            {cloud && (
+            {wantHosted && !hosted && error && (
+              <Button
+                xstyle={action}
+                onClick={() => {
+                  failure("");
+                  retry(attempt + 1);
+                }}
+              >
+                Retry
+              </Button>
+            )}
+            {cloud && hosted && (
               <>
                 <Button
                   xstyle={action}
                   disabled={busy}
                   onClick={() =>
                     run(async () => {
-                      window.open(signInUrl(url), "_blank", "noopener,noreferrer");
+                      window.open(hosted.signInUrl(url), "_blank", "noopener,noreferrer");
                     })
                   }
                 >
@@ -1018,7 +1050,7 @@ function ConnectionForm({
                     xstyle={action}
                     disabled={busy}
                     onClick={() => {
-                      secret(newVaultKey());
+                      secret(hosted.newVaultKey());
                       showGenerated(true);
                       verify(undefined);
                     }}
@@ -1056,16 +1088,16 @@ function ConnectionForm({
               )}
             {!checked ? (
               <Button
-                disabled={busy}
+                disabled={busy || (cloud && !hosted)}
                 xstyle={action}
                 onClick={() =>
-                  run(async () =>
-                    verify(
-                      cloud
-                        ? await reviewHosted(url, slug, key, new AbortController().signal)
-                        : await sync.check(url, key),
-                    ),
-                  )
+                  run(async () => {
+                    if (!cloud) verify(await sync.check(url, key));
+                    else if (hosted)
+                      verify(
+                        await hosted.reviewHosted(url, slug, key, new AbortController().signal),
+                      );
+                  })
                 }
               >
                 Check connection

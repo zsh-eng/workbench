@@ -1,3 +1,4 @@
+import { plugin } from "../plugins";
 import type { VaultBackend } from "./backend";
 import {
   dependencyFolder,
@@ -296,6 +297,13 @@ function restoreIssue(entry: Entry, bytes: number) {
   if (entry.text.includes("\0")) return "contains null characters";
 }
 
+// Select exports at the import site so the bundler can discard the other
+// compressors and decoders before the plugin host caches the module.
+const loadZip = plugin("zip", async () => {
+  const { Zip, ZipPassThrough } = await import("fflate");
+  return { Zip, ZipPassThrough };
+});
+
 /** ZIP32 STORE. Keep blob slices as file data, frame headers and checksums
  * without retaining another giant contiguous JS buffer. */
 export async function zipVault(
@@ -304,7 +312,7 @@ export async function zipVault(
   signal?: AbortSignal,
   warn?: (message: string) => void,
 ) {
-  const { Zip, ZipPassThrough } = await import("fflate");
+  const { Zip, ZipPassThrough } = await loadZip();
   const entries = vault.live().sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const parts: BlobPart[] = [],
     chunks: Blob[] = [];

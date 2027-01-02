@@ -5,7 +5,7 @@ import { escapeWiki, parseNote, stem } from "../search/links";
 import type { LinkHit, NoteMetadata } from "../search/types";
 import type { Entry } from "./types";
 import { changeText, directory, renameEntry } from "./records";
-import { StaleFile } from "./store";
+import { StaleFile } from "./write-state";
 
 function relative(from: string, to: string, explicit: boolean) {
   const a = directory(from).split("/").filter(Boolean),

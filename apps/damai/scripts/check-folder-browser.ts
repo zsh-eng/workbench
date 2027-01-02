@@ -71,6 +71,15 @@ for (const engine of [chromium, webkit]) {
     unlinkSync(join(root, "Beta.md"));
     await expect(page.locator(".cm-content")).toHaveCount(1);
     await page.keyboard.press("Escape");
+    const activated = () =>
+      page.evaluate(() =>
+        performance
+          .getEntriesByType("measure")
+          .map((e) => e.name)
+          .filter((name) => name.startsWith("damai.plugin.")),
+      );
+    assert.deepEqual(await activated(), ["damai.plugin.folder"]);
+    assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null);
     // Exercise the merged properties editor against real files, including
     // a comment and a passive remote image which must not make a request.
     const yaml = join(root, "Book.md");
@@ -91,8 +100,11 @@ for (const engine of [chromium, webkit]) {
       .click();
     await expect(page.locator('[data-properties="inspector"]')).toContainText("Later");
     await expect(page.getByRole("button", { name: "Version history" })).toHaveCount(0);
+    assert.deepEqual(await activated(), ["damai.plugin.folder", "damai.plugin.properties"]);
     assert(
-      !requests.some((url) => /loro.*wasm|\/api\/changes|write\.worker/.test(url)),
+      !requests.some((url) =>
+        /\.wasm|\/api\/changes|(?:write|format|pdf)\.worker|\/katex-|\/Journal-|\/Pdf-/.test(url),
+      ),
       requests.join(","),
     );
     assert(!requests.some((r) => r.includes(service.access)));

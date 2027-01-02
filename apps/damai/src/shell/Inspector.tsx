@@ -8,13 +8,13 @@ import { android } from "../design/platform";
 import { displayName } from "../vault/records";
 import type { Entry } from "../vault/types";
 import { fileSize } from "./Asset";
-import { headerText } from "../editor/header";
+import { headerText, loadProperties } from "../editor/header";
 import type { Controller } from "./controller";
 import type { State } from "./workspace";
 import type { LinkHit, NoteMetadata } from "../search/types";
 
 const InspectorProperties = lazy(() =>
-  import("../editor/PropertyPreview").then((m) => ({ default: m.InspectorProperties })),
+  loadProperties().then((m) => ({ default: m.InspectorProperties })),
 );
 const s = stylex.create({
   panel: {

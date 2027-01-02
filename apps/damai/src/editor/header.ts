@@ -1,3 +1,4 @@
+import { plugin } from "../plugins";
 import { Compartment, Facet, StateField, type Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
@@ -26,6 +27,8 @@ export const header = StateField.define<string>({
   },
 });
 
+export const loadProperties = plugin("properties", () => import("./PropertyPreview"));
+
 // Most notes have no metadata. Only load the YAML parser and property UI
 // when a note with a complete header is open, including after a paste.
 export function liveProperties(onError: (error: unknown) => void) {
@@ -34,7 +37,7 @@ export function liveProperties(onError: (error: unknown) => void) {
   function load(view: EditorView) {
     if (requested || !view.state.field(header)) return;
     requested = true;
-    void import("./PropertyPreview")
+    void loadProperties()
       .then(({ propertyPreview }) => {
         if (view.dom.isConnected) view.dispatch({ effects: slot.reconfigure(propertyPreview) });
       })

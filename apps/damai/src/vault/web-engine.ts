@@ -1,6 +1,5 @@
-// Keep the small JS bindings alongside their caller. A failed dynamic
-// module import can remain rejected until the next page load. The WASM
-// itself stays cold until the first edit or snapshot.
+// The managed vault loads these bindings in parallel with its storage
+// provider. WASM stays cold until the first edit or snapshot.
 import { LoroDoc, Cursor, VersionVector } from "loro-crdt/web";
 import init from "loro-crdt/web/loro_wasm.js";
 import binary from "loro-crdt/web/loro_wasm_bg.wasm?url";

@@ -4,7 +4,7 @@ import { isolateHistory } from "@codemirror/commands";
 import type { SyntaxNode } from "@lezer/common";
 import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import type { FormatRequest, FormatResult } from "./format-source";
+import { plugin } from "../plugins";
 
 function fenceAtCursor(state: EditorState) {
   const at = state.selection.main.head;
@@ -39,66 +39,7 @@ export function codeTarget(state: EditorState) {
   };
 }
 
-// Keep one warm engine per desktop window. Overlapping commands from
-// different panes lease separate workers so neither can steal a reply.
-let idle: Worker | undefined;
-let started = false;
-
-function createWorker() {
-  started = true;
-  return new Worker(new URL("./format.worker.ts", import.meta.url), { type: "module" });
-}
-
-function release(worker: Worker) {
-  if (idle) {
-    worker.terminate();
-    return;
-  }
-  idle = worker;
-  worker.onmessage = null;
-  worker.onerror = () => {
-    if (idle === worker) idle = undefined;
-    worker.terminate();
-  };
-}
-
-export function warmFormatter() {
-  if (started) return;
-  const start = () => {
-    if (started) return;
-    try {
-      release(createWorker());
-    } catch {
-      // An explicit command can retry and report a startup failure.
-    }
-  };
-  if (window.requestIdleCallback) {
-    const id = window.requestIdleCallback(start, { timeout: 2000 });
-    return () => window.cancelIdleCallback(id);
-  }
-  const timer = window.setTimeout(start, 300);
-  return () => window.clearTimeout(timer);
-}
-
-function request(data: FormatRequest): Promise<FormatResult> {
-  const worker = idle ?? createWorker();
-  idle = undefined;
-  let reusable = false;
-  let timer: number;
-  return new Promise<FormatResult>((resolve, reject) => {
-    timer = window.setTimeout(() => reject(Error("Formatting took too long.")), 5000);
-    worker.onmessage = (e: MessageEvent<FormatResult>) => {
-      reusable = !e.data.recycle && data.source.length < 128_000;
-      resolve(e.data);
-    };
-    worker.onerror = () => reject(Error("Couldn’t start the formatter."));
-    worker.postMessage(data);
-  }).finally(() => {
-    window.clearTimeout(timer);
-    if (reusable) release(worker);
-    else worker.terminate();
-  });
-}
+const loadFormatter = plugin("formatter", () => import("./formatter"));
 
 const active = new WeakSet<EditorView>();
 
@@ -115,6 +56,7 @@ export async function formatEditor(view: EditorView, block: boolean) {
   if (to - from > 512_000) throw Error("Format a smaller block of code.");
   active.add(view);
   try {
+    const { request } = await loadFormatter();
     const result = await request({
       source: state.sliceDoc(from, to),
       language,
