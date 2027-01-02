@@ -495,7 +495,14 @@ const groups = {
     // Give the local fixture a linked pull without contacting GitHub.
     const pull = "https://github.com/example/tide/pull/42";
     const snapshot = await (await page.request.get(origin + "/api/threads")).json();
-    snapshot.threads.find((item) => item.title === "Daylight saving times").pullRequestUrl = pull;
+    const fixture = snapshot.threads.find((item) => item.title === "Daylight saving times");
+    fixture.pullRequestUrl = pull;
+    fixture.reviews[0].pullRequest = {
+      number: 43,
+      title: "Fix local time",
+      state: "open",
+      url: "https://github.com/example/tide/pull/43",
+    };
     // Exercise the SSE transport so this fixture controls the thread list.
     await page.addInitScript(() => {
       window.WebSocket = undefined;
@@ -520,6 +527,16 @@ const groups = {
         (await link.getAttribute("rel")) === "noopener noreferrer" &&
         !(await summary.isVisible()),
     );
+    await panel("Summary").click();
+    await summary.getByRole("button", { name: /Fix local time/ }).click();
+    await page.locator('[data-slot="review-file"] [data-line]').first().waitFor({ timeout: 5000 });
+    check(
+      "a second pull opens its saved review and keeps the first tab",
+      (await page.getByRole("tab", { name: "PR #43", selected: true }).isVisible()) &&
+        (await page.getByRole("tab", { name: "PR #42", selected: false }).isVisible()) &&
+        (await page.getByText("example/tide · open · Saved review").isVisible()),
+    );
+    await page.screenshot({ path: join(out, "saved-pull.png") });
     await panel("Summary").click();
     await row("Forgiving station search").click();
     check("switching threads dismisses the previous Summary", !(await summary.isVisible()));

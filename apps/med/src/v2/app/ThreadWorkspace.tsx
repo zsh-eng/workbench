@@ -144,6 +144,9 @@ export function ThreadWorkspace({
     target?.kind === "review" && target.pull
       ? linkedPullsOf(thread).find((p) => p.url === target.pull)
       : undefined;
+  const pullState = pull
+    ? thread.reviews.find((r) => r.id === reviewId)?.pullRequest?.state
+    : undefined;
   const shown = rightSidebarOpen && !hidden;
   const changes = useWorkingChanges(
     shown && target?.kind === "changes",
@@ -388,22 +391,31 @@ export function ThreadWorkspace({
           >
             {target.kind === "review" && (
               <>
-                {pull && !reviewId && (
-                  <div {...stylex.props(styles.overview)}>
-                    <strong>{pull.title}</strong>
-                    <span>{new URL(pull.url).pathname.split("/pull/")[0]?.slice(1)}</span>
-                    <span>This thread links to the pull request without a saved review.</span>
-                  </div>
-                )}
                 {pull && (
-                  <a
-                    href={pull.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    {...stylex.props(styles.pull)}
-                  >
-                    {reviewId && pull.title + " · "}Open on GitHub ↗
-                  </a>
+                  <div {...stylex.props(styles.overview)}>
+                    <div {...stylex.props(styles.pullLine)}>
+                      <span {...stylex.props(styles.pullTitle)} title={pull.title}>
+                        {pull.title}
+                      </span>
+                      <a
+                        href={pull.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        {...stylex.props(styles.pull)}
+                      >
+                        Open on GitHub ↗
+                      </a>
+                    </div>
+                    <span {...stylex.props(styles.pullTitle)}>
+                      {[
+                        new URL(pull.url).pathname.split("/pull/")[0]?.slice(1),
+                        pullState,
+                        reviewId ? "Saved review" : "No saved review",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </div>
                 )}
                 {(!pull || reviewId) && (
                   <ReviewPanel
@@ -497,12 +509,23 @@ const styles = stylex.create({
   overview: {
     display: "flex",
     flexDirection: "column",
-    gap: 8,
-    padding: 12,
+    gap: 4,
+    padding: 14,
+    flexShrink: 0,
+    boxShadow: `inset 0 -1px 0 ${tokens.line}`,
     color: tokens.muted,
     fontSize: 13,
   },
-  pull: { color: tokens.accent, padding: 12, fontSize: 13 },
+  pullLine: {
+    display: "flex",
+    gap: 8,
+    alignItems: "center",
+    justifyContent: "space-between",
+    color: tokens.text,
+    fontWeight: 500,
+  },
+  pullTitle: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 },
+  pull: { color: tokens.accent, flexShrink: 0, fontSize: 12.5, fontWeight: 400 },
   // File and Guide scroll independently of their shared toolbar.
   panelReview: { display: "flex", flexDirection: "column", overflowY: "hidden" },
   panelNotes: {

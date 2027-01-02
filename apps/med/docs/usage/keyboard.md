@@ -22,6 +22,11 @@ the conversation focused, use brackets and braces to move between
 messages and prompts. Use whichever keys produce those characters on
 your layout. Scrolling cancels a pending jump into older messages.
 
+In a thread, choose **New tab** in the command palette to browse the
+[workspace](layout.md#workspace-tabs). With a tab focused, Left and Right
+switch tabs, Home and End select the first and last, and Delete closes the
+selected tab. In split view, `⌘F` searches the pane you’re using.
+
 ## Current window
 
 | Where             | Action                                                | Shortcut                                            |
@@ -40,7 +45,7 @@ your layout. Scrolling cancels a pending jump into older messages.
 | Conversation      | Previous or next prompt                               | `{` or `}`                                          |
 | Message           | Focus the conversation, return to writing             | Escape, then Enter                                  |
 | Thread            | Show Review or Changes                                | `⌥1` or `⌥2` outside text fields                    |
-| Thread            | Toggle the panel or expand it                         | `⌘⇧B` or `⌘E`                                       |
+| Thread            | Toggle the workspace or expand it                     | `⌘⇧B` or `⌘E`                                       |
 | Message           | Insert a line break                                   | `⇧↵`                                                |
 | Message           | Mention, choose a suggestion, send                    | `@`, Tab or Enter, Enter                            |
 | Message           | Send even with suggestions open                       | `⌘↵`                                                |

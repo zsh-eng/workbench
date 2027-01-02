@@ -258,9 +258,8 @@ const styles = stylex.create({
     alignItems: "center",
     borderRadius: radius.md,
     maxWidth: "min(185px,100%)",
-    minWidth: "min(115px,100%)",
-    flexBasis: 155,
-    flexShrink: 1,
+    minWidth: 0,
+    flexShrink: 0,
     backgroundColor: { default: "transparent", ":hover": tokens.fill },
   },
   current: {
