@@ -37,6 +37,7 @@ function editCode(state: EditorState) {
 function scan(state: EditorState, api: LiveApi, range: Span) {
   const tree = syntaxTree(state),
     doc = state.doc;
+  const proseStart = api.proseStart?.(state) ?? 0;
   const marks: Range<Decoration>[] = [];
   const add = (from: number, to: number, block: RichBlock) => {
     const widget = new Preview(api, block, true, state.readOnly);
@@ -46,6 +47,7 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
     ...range,
     enter(ref) {
       const { from, to, name } = ref;
+      if (from < proseStart && name !== "Document") return false;
       if (name !== "Table" && name !== "FencedCode" && name !== "Image") return;
       // Block replacements must cover whole lines. Keep malformed, nested
       // or enormous fences directly editable rather than folding arbitrary text.
@@ -81,7 +83,7 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
     last = doc.lineAt(range.to).number;
   for (let i = first; i <= last; i++) {
     const line = doc.line(i);
-    if (line.length > 8192) continue;
+    if (line.from < proseStart || line.length > 8192) continue;
     // Fold only complete, top-level disclosures. The parser below never
     // inserts user-supplied HTML into the document.
     if (

@@ -1,4 +1,4 @@
-import type { Extension } from "@codemirror/state";
+import type { EditorState, Extension } from "@codemirror/state";
 import { blockPreview } from "./rich/blocks";
 import { inlinePreview } from "./rich/inline";
 import { navigation } from "./rich/links";
@@ -7,6 +7,8 @@ import { previewTheme } from "./rich/theme";
 type Syntax = "wiki" | "markdown";
 
 export type LiveApi = {
+  /** Host-owned metadata must stay literal, including when editing its source. */
+  proseStart?: (state: EditorState) => number;
   diagram?: (body: HTMLElement, code: string, signal: AbortSignal) => void;
   preview?: (source: HTMLImageElement, blob: Blob, name: string) => void;
   imageFrame?: (target: string, syntax: Syntax) => { width: number; height: number } | undefined;
