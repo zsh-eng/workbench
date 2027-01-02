@@ -8,11 +8,19 @@ const optional = [
   /\/src\/(?:editor\/(?:formatter|PropertyPreview|Properties|frontmatter)|shell\/Pdf|journal\/(?:Journal|Standalone|store|Files|vault|projection))\.tsx?$/,
 ];
 
-export function pluginBoundaries(desktop = false): Plugin {
+export function pluginBoundaries(desktop = false, fixtures = false): Plugin {
   return {
     name: "damai-plugin-boundaries",
     apply: "build",
     generateBundle(_, bundle) {
+      // Native packagers reject this marker even if someone overrides their
+      // source directory to point at a browser test build.
+      if (fixtures)
+        this.emitFile({
+          type: "asset",
+          fileName: "fixtures-only.txt",
+          source: "Test fixtures only.",
+        });
       const seen = new Set<string>();
       function visit(file: string) {
         if (seen.has(file)) return;
@@ -35,6 +43,15 @@ export function pluginBoundaries(desktop = false): Plugin {
         )
           throw Error("Unexpected desktop Wasm module");
         if (chunk.type !== "chunk") continue;
+        if (
+          !fixtures &&
+          chunk.moduleIds.some((id) =>
+            /\/src\/vault\/(sample|history-sample|history-examples)\.ts$/.test(
+              id.replaceAll("\\", "/"),
+            ),
+          )
+        )
+          throw Error("Demo notes reached the release build in " + chunk.fileName);
         if (desktop) {
           if (
             chunk.moduleIds.some((id) =>

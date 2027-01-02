@@ -153,7 +153,9 @@ actor NativeVault {
             if legacy {
                 manifest = try read(stage.appending(path: "manifest.json"))
             } else {
-                manifest = Manifest(active: "sample", profiles: [Profile(id: "sample", name: "Fieldwork", directory: "0")])
+                let demo = Bundle.main.url(forResource: "Fieldwork", withExtension: "json") != nil
+                let id = demo ? "sample" : UUID().uuidString.lowercased()
+                manifest = Manifest(active: id, profiles: [Profile(id: id, name: demo ? "Fieldwork" : "My vault", directory: "0")])
             }
             guard manifest.profiles.contains(where: { $0.id == manifest.active }) else { throw Problem("Missing active vault.") }
             for p in manifest.profiles {
@@ -164,7 +166,7 @@ actor NativeVault {
                 for name in ["records", "objects"] {
                     try fm.createDirectory(at: profile.appending(path: name), withIntermediateDirectories: true)
                 }
-                if legacy { try migrate() } else { try examples() }
+                if legacy { try migrate() } else if p.id == "sample" { try examples() }
             }
             try write(manifest, to: stage.appending(path: "manifest.json"))
             try fm.moveItem(at: stage, to: home)

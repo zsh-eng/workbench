@@ -82,6 +82,16 @@ export class Vault extends NoteFiles implements NotesBackend {
     this.departures = new Departures(key);
   }
 
+  // A browser can retain the database after clearing only localStorage.
+  // Enumerating names avoids creating a preview database on clean installs.
+  static async priorDefaults() {
+    const names = (await indexedDB.databases?.().catch(() => [])) ?? [];
+    return {
+      preview: names.some(({ name }) => name === "damai.v1.sample"),
+      personal: names.some(({ name }) => name === "damai.v1.default"),
+    };
+  }
+
   static async open(key: string, onError: (e: unknown) => void = console.error) {
     const name = "damai.v1." + key;
     const db = await openDB<Schema>(name, 2, {

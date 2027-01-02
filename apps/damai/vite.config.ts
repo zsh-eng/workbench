@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => ({
           cssInjectionTarget: (file) => /(^|\/)(index|main)-[\w-]{8,}\.css$/.test(file),
         }),
         react(),
-        pluginBoundaries(mode === "desktop"),
+        pluginBoundaries(mode === "desktop", mode === "fixtures"),
         pdfResources(dirname(require.resolve("pdfjs-dist/package.json"))),
         ...(mode === "desktop"
           ? []
@@ -63,6 +63,7 @@ export default defineConfig(({ mode }) => ({
   preview: { port: 4277, strictPort: true },
   worker: { format: "es", plugins: () => [pdfParserFallback()] },
   build: {
+    outDir: mode === "fixtures" ? "dist-fixtures" : "dist",
     target: "es2023",
     chunkSizeWarningLimit: 550,
     rolldownOptions: {

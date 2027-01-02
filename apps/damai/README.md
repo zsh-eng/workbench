@@ -1,8 +1,7 @@
 # Damai
 
 [Damai](https://damai.zsheng.app) is an offline Markdown workspace.
-Open the example vault to try the editor, then
-create an empty vault for your own files. The [Tauri folder app](DESKTOP.md), [Mac preview](PREVIEW.md),
+Your first vault starts empty. Create a note or import a folder. The [Tauri folder app](DESKTOP.md), [Mac preview](PREVIEW.md),
 [native builds](native/README.md) and [optional agent hub](HUB.md) have
 separate instructions.
 
@@ -236,6 +235,7 @@ own server on 4282. Set `DAMAI_TEST_PORT` if that port is in use.
 bun run heavy bun run check
 bun run heavy bun run test:damai
 bun run heavy bun run test:damai:e2e
+bun run heavy bun run --cwd apps/damai test:production
 bun run heavy bun apps/damai/scripts/bench-search.ts 4500
 ```
 
@@ -243,8 +243,12 @@ The unit suite includes randomized search and pane layout tests. Browser tests
 cover split editing, IME and update coordination, Vim, touch, media, PDF
 fallbacks and offline agent edits. See [hub verification](HUB.md#verify-locally)
 for a two-origin test and a byte comparison using a private folder copy.
-For [frame traces](../../packages/agent-kit/README.md), keep the preview open
-on 4279 and use the example vault in a clean browser.
+The production tests exercise `dist` with an empty profile and an upgrade
+from the original preview. The browser fixture suite builds separately into
+`dist-fixtures`. Only the fixture build includes the fictional notes and drafts.
+For [frame traces](../../packages/agent-kit/README.md), run
+`bun run heavy bun run --cwd apps/damai build:fixtures` followed by
+`bun run --cwd apps/damai preview --mode fixtures --port 4279` in a clean profile.
 
 ```sh
 out="$(mktemp -d)"

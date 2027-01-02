@@ -153,11 +153,15 @@ def android_resources(source, output, network):
 
 def fieldwork(resources):
     """Stage only the bundled fictional examples. Never read a device library."""
-    bun = shutil.which("bun") or str(Path.home() / ".bun" / "bin" / "bun")
-    data = subprocess.check_output([bun, "--no-env-file", str(ROOT / "sample.ts")], cwd=APP)
     target = resources / "Fieldwork.json"
     if target.is_symlink():
         raise SystemExit("Unexpected Fieldwork resource")
+    if os.environ.get("CONFIGURATION") != "Debug" or os.environ.get("DAMAI_FIXTURES") != "1":
+        # Never reuse an earlier test resource on incremental release builds.
+        target.unlink(missing_ok=True)
+        return
+    bun = shutil.which("bun") or str(Path.home() / ".bun" / "bin" / "bun")
+    data = subprocess.check_output([bun, "--no-env-file", str(ROOT / "sample.ts")], cwd=APP)
     target.write_bytes(data)
 
 

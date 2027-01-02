@@ -13,6 +13,8 @@ enum NativeTransferTests {
 
         let vault = NativeVault(home: home)
         let first = try await vault.start { _ in false }
+        precondition(first.notes.isEmpty && first.manifest.active != "sample")
+        precondition(first.manifest.profiles.first?.name == "My vault")
         let stamp = Date(timeIntervalSince1970: 1_650_000_000.125)
         let markdown = Data("\u{feff}ε\r\nζ\r雪\n🦉\re\u{301}\r\n".utf8)
         try markdown.write(to: source)
@@ -111,7 +113,7 @@ enum NativeTransferTests {
         } catch is NativeVault.Problem {}
         await restarted.endSync()
         do {
-            _ = try await restarted.renameVault("Fieldwork", id: profile)
+            _ = try await restarted.renameVault("My vault", id: profile)
             fatalError("Accepted duplicate name")
         } catch is NativeVault.Problem {}
 

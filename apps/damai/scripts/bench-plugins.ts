@@ -132,6 +132,12 @@ async function sample(browser: Browser, feature: Feature, pdf: Buffer) {
     }
     const start = performance.now();
     await page.goto(url, { waitUntil: "domcontentloaded" });
+    if (managed) {
+      await page.locator("[data-pane] h1").waitFor();
+      await page.keyboard.press("ControlOrMeta+n");
+      await page.getByRole("textbox", { name: "New note" }).fill("Benchmark");
+      await page.keyboard.press("Enter");
+    }
     await page.waitForFunction(
       () => document.querySelector(".cm-content")?.getClientRects().length,
     );

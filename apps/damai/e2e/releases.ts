@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 // The actual generated precache and two distinct worker scripts. Browser
 // request interception cannot reliably see a service worker update fetch.
 export async function releases(baseURL: string) {
-  const worker = await readFile("dist/sw.js", "utf8");
+  const worker = await readFile("dist-fixtures/sw.js", "utf8");
   let version = 1;
   const activated: string[] = [];
   const server = createServer((req, res) => {

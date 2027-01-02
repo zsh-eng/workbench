@@ -6,7 +6,7 @@ import { plugin, unavailable } from "../plugins";
 import { prepareLoro } from "../vault/records";
 import type { NotesBackend } from "../vault/backend";
 import { defaults, restoreSettings, validateSettings, type Settings } from "../vault/settings";
-import { seedSample, prepareSample } from "../vault/sample";
+import { untouchedPreview } from "../vault/legacy";
 import type { Entry } from "../vault/types";
 import type { Outcome } from "../vault/transfer";
 import { SearchClient } from "../search/client";
@@ -115,9 +115,12 @@ export type State = {
   hint?: { body: string; alert?: boolean; action?: string; onClick?: () => void };
   leader: boolean;
 };
+const fixtures = import.meta.env.MODE === "fixtures";
+const personal = { id: "default", name: "My vault" };
+const previous = { id: "sample", name: "Previous vault" };
 const profileKey = "damai.v1.profiles";
 export function profiles(): Profile[] {
-  const sample = { id: "sample", name: "Fieldwork" };
+  if (desktop) return [];
   try {
     const list = JSON.parse(localStorage.getItem(profileKey) ?? "null") as Profile[];
     if (
@@ -129,7 +132,14 @@ export function profiles(): Profile[] {
   } catch {
     /* retain stored database even if a workspace label was damaged */
   }
-  return [sample];
+  if (fixtures) return [{ id: "sample", name: "Fieldwork" }];
+  // Early builds stored only the current ID until a second vault was created.
+  if (
+    localStorage.getItem("damai.v1.current") === "sample" ||
+    localStorage.getItem("damai.ui.sample")
+  )
+    return [previous];
+  return [personal];
 }
 export function rememberProfile(next: Profile) {
   const people = profiles();
@@ -168,7 +178,7 @@ export const phone = () =>
   (window.innerWidth <= 1024 &&
     window.innerHeight <= 540 &&
     window.matchMedia("(pointer:coarse)").matches);
-const useSample = (id: string) => id === "sample";
+const useSample = (id: string) => fixtures && id === "sample";
 export type Persistent = Pick<State, "layout" | "sidebar" | "detail" | "settings" | "recents">;
 function savedView(key: string, store: "localStorage" | "sessionStorage") {
   const value = readView(store, key);
@@ -332,19 +342,58 @@ export class Workspace {
       const folder = await FolderVault.open();
       return Workspace.openBackend(folder, { id: folder.key, name: folder.label });
     }
-    profile ??= chooseProfile();
+    const automatic = !profile && !new URL(location.href).searchParams.has("vault");
     const [{ Vault }] = await Promise.all([loadManaged(), prepareLoro()]);
-    const vault = await Vault.open(profile.id);
-    let first: string | undefined;
-    if (useSample(profile.id) && !vault.entries.size) {
-      const init = async () => {
-        await vault.refresh();
-        if (!vault.entries.size) first = (await seedSample(vault))[0].id;
-      };
-      if (navigator.locks) await navigator.locks.request("damai.sample", init);
-      else await init();
+    if (
+      !profile &&
+      !fixtures &&
+      !localStorage.getItem(profileKey) &&
+      !localStorage.getItem("damai.v1.current")
+    ) {
+      const prior = await Vault.priorDefaults();
+      if (
+        prior.preview &&
+        !localStorage.getItem(profileKey) &&
+        !localStorage.getItem("damai.v1.current")
+      ) {
+        if (prior.personal) localStorage.setItem(profileKey, JSON.stringify([personal, previous]));
+        else localStorage.setItem("damai.v1.current", previous.id);
+      }
     }
-    if (useSample(profile.id)) await prepareSample(vault);
+    profile ??= chooseProfile();
+    let vault = await Vault.open(profile.id);
+    let first: string | undefined;
+    if (
+      !fixtures &&
+      automatic &&
+      profile.id === "sample" &&
+      !localStorage.getItem(profileKey) &&
+      (await untouchedPreview(vault)) &&
+      !localStorage.getItem(profileKey)
+    ) {
+      rememberProfile(personal);
+      localStorage.setItem("damai.v1.current", personal.id);
+      try {
+        history.replaceState({ ...history.state, damaiVault: personal.id }, "");
+      } catch {
+        // Embedded browser hosts can restrict session history changes.
+      }
+      vault.close();
+      profile = personal;
+      vault = await Vault.open(profile.id);
+    }
+    if (fixtures && profile.id === "sample") {
+      const { seedSample, prepareSample } = await import("../vault/sample");
+      if (!vault.entries.size) {
+        const init = async () => {
+          await vault.refresh();
+          if (!vault.entries.size) first = (await seedSample(vault))[0].id;
+        };
+        if (navigator.locks) await navigator.locks.request("damai.sample", init);
+        else await init();
+      }
+      await prepareSample(vault);
+    }
     return Workspace.openBackend(vault, profile, first);
   }
   static async openBackend(vault: NotesBackend, profile: Profile, first?: string) {

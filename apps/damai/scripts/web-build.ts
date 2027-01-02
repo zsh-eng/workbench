@@ -27,6 +27,8 @@ export function webBuild(source: string) {
   }
   const names = collect();
   for (const name of names.sort((a, b) => a.localeCompare(b, "en"))) {
+    // Hosting metadata is not an app resource.
+    if (name === "_headers") continue;
     if (
       !pdf.has(name) &&
       !/^(eb-garamond|inter|material-symbols|oxfmt)-LICENSE\.txt$/.test(name) &&

@@ -14,8 +14,9 @@ for unexpected files, links and altered PDF resources. Keep workspace
 dependencies installed so the packager can verify the PDF.js files.
 Android requires `rsvg-convert` from librsvg. Apple builds require
 Xcode 26 or later for the layered icon. Xcode resolves the pinned Loro Swift
-package for the native workspace. iOS uses Bun at build time to bundle the
-Fieldwork examples as JSON. No web workspace ships in the iOS bundle.
+package for the native workspace. A new iOS install starts with an empty vault.
+For fixture checks only, set `DAMAI_FIXTURES=1` for a Debug build on a fresh
+simulator. Release packaging excludes Fieldwork even when that flag is set.
 
 The four icon layers live in `native/apple/AppIcon.icon`. Edit those SVG paths
 first, then run `bun apps/damai/scripts/render-icons.ts` at the repository root
@@ -338,7 +339,7 @@ does not run Android itself.
 
 This check used an isolated Android 16 (API 36) ARM64 emulator, System WebView
 133 and the offline debug APK. Set `ANDROID_SERIAL` to the test emulator’s
-serial and use a fresh Downloads folder and the built-in Fieldwork vault.
+serial and use a fresh Downloads folder and a new empty vault.
 
 ```sh
 : "${ANDROID_SERIAL:?Choose the isolated test emulator}"
@@ -349,14 +350,14 @@ adb -s "$ANDROID_SERIAL" shell am broadcast -a android.intent.action.MEDIA_SCANN
 adb -s "$ANDROID_SERIAL" shell am start -W -n app.zsheng.damai/.DamaiActivity
 ```
 
-1. Check the sample illustration. Press Ctrl+K, then Android Back to close the palette.
+1. Check the empty vault and create a note. Press Ctrl+K, then Android Back to close the palette.
 2. Press Ctrl+O and select `Damai-Check.md` in Files. Verify the Unicode text.
 3. Run `adb -s "$ANDROID_SERIAL" shell am force-stop app.zsheng.damai`, then repeat the launch command above. The imported note should reopen.
-4. Press Ctrl+Shift+E and save `Fieldwork.zip` in Downloads. Compare the exported bytes.
+4. Press Ctrl+Shift+E and save `Damai-Check.zip` in Downloads. Compare the exported bytes.
 
 ```sh
-adb -s "$ANDROID_SERIAL" exec-out cat /sdcard/Download/Fieldwork.zip > "$out/Fieldwork.zip"
-unzip -p "$out/Fieldwork.zip" Damai-Check.md | cmp "$out/Damai-Check.md" -
+adb -s "$ANDROID_SERIAL" exec-out cat /sdcard/Download/Damai-Check.zip > "$out/Damai-Check.zip"
+unzip -p "$out/Damai-Check.zip" Damai-Check.md | cmp "$out/Damai-Check.md" -
 ```
 
 ### Release checks

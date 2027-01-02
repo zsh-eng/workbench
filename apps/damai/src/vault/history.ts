@@ -1,6 +1,5 @@
 import type { HistoryInput, HistoryResponse } from "./history-index";
 import { knownTime } from "./records";
-import { exampleTime, sampleDrafts } from "./history-sample";
 import type { Vault } from "./store";
 import type { Entry } from "./types";
 
@@ -110,7 +109,13 @@ export async function openHistory(
   signal?.throwIfAborted();
   if (entry.kind !== "note") throw Error("Expected a note.");
   const { kind, id, text, snapshot, createdAt } = entry;
-  const drafts = recovery ? [] : sampleDrafts(vault, entry);
+  const demo =
+    !recovery &&
+    vault.key === "sample" &&
+    (import.meta.env.MODE === "fixtures" || import.meta.env.MODE === "test")
+      ? await import("./history-sample")
+      : undefined;
+  const drafts = demo?.sampleDrafts(vault, entry) ?? [];
   let preview: Source | undefined;
   // Do not clone an unbounded payload into the worker. The hub has a
   // matching 32 MiB transfer ceiling. Local restore points remain available.
@@ -187,13 +192,13 @@ export async function openHistory(
   }
   try {
     signal?.throwIfAborted();
-    if (drafts.length) {
+    if (demo && drafts.length) {
       rows[0].magnitude = span(drafts.at(-1)!, text);
       rows.unshift(
         ...drafts.map((draft, i): HistoryRow => ({
           key: "sample:" + i,
           source: "sample",
-          exampleAt: exampleTime(createdAt, drafts.length - i),
+          exampleAt: demo.exampleTime(createdAt, drafts.length - i),
           magnitude: span(drafts[i - 1] ?? "", draft),
         })),
       );

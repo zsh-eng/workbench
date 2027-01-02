@@ -7,6 +7,8 @@
     "dev": "bun run build:packages && vp dev",
     "preview": "vp preview",
     "build": "bun run build:packages && tsc --noEmit && vp build",
+    "build:fixtures": "bun run build:packages && tsc --noEmit && vp build --mode fixtures",
+    "test:production": "DAMAI_PRODUCTION_TEST=1 playwright test",
     "build:desktop": "bun run build:packages && tsc --noEmit && vp build --mode desktop --outDir dist-desktop",
     "test": "bun run build:packages && vp test run",
     "test:e2e": "playwright test",

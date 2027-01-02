@@ -30,7 +30,9 @@ enum NoteSyncTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let vault = NativeVault(home: root)
         let first = try await vault.start { _ in false }
-        await rejects { try await vault.beginSync(profile: first.manifest.active) }
+        try await vault.beginSync(profile: first.manifest.active)
+        await vault.endSync()
+        await rejects { try await vault.beginSync(profile: "sample") }
         let active = try await vault.newVault("Offline").manifest.active
         let edit = try await vault.create(path: "Draft", text: "abc")
         try await vault.beginSync(profile: active)

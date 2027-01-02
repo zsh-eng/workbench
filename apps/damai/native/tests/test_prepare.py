@@ -11,6 +11,15 @@ import prepare
 
 
 class Packaging(unittest.TestCase):
+    def test_release_excludes_examples_even_after_an_incremental_debug_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            resource = Path(folder) / "Fieldwork.json"
+            for config, flag in [("Release", "1"), ("Debug", "0"), ("", "1")]:
+                resource.write_text("stale")
+                with patch.dict(os.environ, CONFIGURATION=config, DAMAI_FIXTURES=flag):
+                    prepare.fieldwork(Path(folder))
+                self.assertFalse(resource.exists())
+
     def test_only_exact_origins(self):
         for platform in ("macos", "ios", "android"):
             for invalid in [
