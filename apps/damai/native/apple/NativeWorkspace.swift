@@ -36,6 +36,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate, UITextF
             return CGSize(width: max(44, size.width), height: 44)
         }
     }
+    private var compactBar = false
     private let noteTitle = TitleButton(type: .custom)
     private let titleInput = UITextField()
     private let titleHint = UILabel()
@@ -168,6 +169,11 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate, UITextF
             page.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         }
         bar.frame = CGRect(x: 0, y: view.safeAreaInsets.top, width: view.bounds.width, height: 48)
+        let compact = bar.bounds.width < 500
+        if compactBar != compact {
+            compactBar = compact
+            if loaded { refresh() }
+        }
         finishTitle.frame = paper.frame
         titleHint.frame = CGRect(x: paper.frame.minX, y: paper.frame.minY, width: paper.bounds.width,
                                  height: max(36, ceil(titleHint.font.lineHeight * 2) + 8))
@@ -304,10 +310,14 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate, UITextF
         guard renaming == nil else { return }
         // Keep the system glass and button hit targets mounted as the
         // note changes, including the follow-up refresh from indexing.
-        if item.rightBarButtonItems?.first !== detailsButton {
+        if item.rightBarButtonItems?.first !== detailsButton || item.leftBarButtonItems?.count != (compactBar ? 2 : 3) {
             moreButton.accessibilityLabel = "More"
-            item.leftBarButtonItems = [button("sidebar.left", "Files") { $0.drawer(.files) }, backButton, forwardButton]
-            item.rightBarButtonItems = [detailsButton, moreButton, button("journal", "Journal") { $0.openJournal?() }]
+            let library = button("sidebar.left", "Files") { $0.drawer(.files) }
+            let journal = button("journal", "Journal") { $0.openJournal?() }
+            // Keep space for a tappable title on narrow phones. History
+            // stays available in More when six controls would crowd it out.
+            item.leftBarButtonItems = compactBar ? [library, journal] : [library, backButton, forwardButton]
+            item.rightBarButtonItems = compactBar ? [detailsButton, moreButton] : [detailsButton, moreButton, journal]
             item.backButtonDisplayMode = .minimal
         }
         backButton.isEnabled = !past.isEmpty
@@ -316,6 +326,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate, UITextF
         moreButton.menu = menu()
         item.title = active == nil ? "Notes" : nil
         noteTitle.setTitle(active?.title, for: .normal)
+        noteTitle.frame.size = noteTitle.intrinsicContentSize
         noteTitle.accessibilityLabel = active?.title
         item.titleView = active == nil ? nil : noteTitle
         displayDrawers()
@@ -691,6 +702,10 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate, UITextF
             action("Move", "folder") { if let note = $0.active { $0.move(note) } },
             action("Export", "square.and.arrow.up") { if let note = $0.active { $0.export(note) } }]
         }
+        if compactBar {
+            if !past.isEmpty { actions.append(action("Back", "chevron.left") { $0.travel(back: true) }) }
+            if !future.isEmpty { actions.append(action("Forward", "chevron.right") { $0.travel(back: false) }) }
+        }
         if UserDefaults.standard.object(forKey: reportKey) != nil {
             actions.append(action("Last import report", "list.bullet") { $0.showReport() })
         }
@@ -967,6 +982,8 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate, UITextF
         let font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .medium),
                                                                        maximumPointSize: 22)
         noteTitle.focusEffect = nil
+        noteTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        noteTitle.isAccessibilityElement = true
         noteTitle.titleLabel?.font = font
         noteTitle.titleLabel?.lineBreakMode = .byTruncatingTail
         noteTitle.setTitleColor(.secondaryLabel, for: .normal)
