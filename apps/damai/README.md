@@ -16,6 +16,23 @@ Markdown document during the day. It stays separate from every vault.
 See [Journal](JOURNAL.md) for editing, offline storage, backup and optional
 sync. A vault export does not include Journal.
 
+## Network access
+
+An unpaired vault loads the app and its assets from the site you opened.
+Notes and Journal do not check for an account, contact a hub or load
+external previews on their own. Folder mode additionally reads and writes
+files through its loopback server. The browser loads fonts, formatters,
+PDF components and Markdown assets locally. The managed web app can
+refresh its offline cache from the same site.
+
+Opening sync settings makes no request. **Check connection** contacts
+the selected service. **Sign in** opens the account site. Connecting a
+vault authorizes ongoing sync, including retries after coming online.
+Disconnect to stop it. Journal pairing is separate. Opening a link,
+requesting a native preview or choosing a map can contact the selected
+service. See the [browser privacy test](e2e/private-vault.spec.ts),
+[native guide](native/README.md) and [dependency audit](DEPENDENCIES.md).
+
 ## Run from the Workbench root
 
 Use the versions in [Workbench](../../README.md). Each origin and browser

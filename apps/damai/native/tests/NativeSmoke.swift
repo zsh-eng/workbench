@@ -240,6 +240,7 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
             }
             check(request("/").contains("200 OK"), "bundle missing")
             check(request("/").contains("frame-ancestors 'none'"), "CSP absent")
+            check(request("/").contains("X-DNS-Prefetch-Control: off"), "DNS prefetch enabled")
             let routeFile = Bundle.main.resourceURL!.appendingPathComponent("Web/damai-connect.txt")
             let routes = try String(contentsOf: routeFile, encoding: .utf8).split(separator: "\n").joined(separator: " ")
             check(request("/").contains("connect-src 'self' blob: data: \(routes);"), "wrong sync routes")

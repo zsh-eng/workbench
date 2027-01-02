@@ -54,7 +54,32 @@ export class FolderVault implements VaultBackend {
     this.departures = new Departures(this.key);
   }
   static async open(request: (url: string, init: RequestInit) => Promise<Response> = fetch) {
-    const res = await request("/api/folder", {
+    const key = "damai.folder.launch";
+    let access = "";
+    if (typeof window !== "undefined") {
+      const fragment = new URLSearchParams(location.hash.slice(1));
+      if (fragment.has("access")) {
+        access = fragment.get("access")!;
+        history.replaceState(history.state, "", location.pathname + location.search);
+      } else {
+        try {
+          access = localStorage.getItem(key) ?? "";
+        } catch {
+          /* Restricted storage. */
+        }
+      }
+    }
+    const send = (path: string, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      headers.set("X-Damai-Access", access);
+      return request(path, {
+        ...init,
+        headers,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      });
+    };
+    const res = await send("/api/folder", {
       headers: { "X-Damai": "1" },
       redirect: "error",
       cache: "no-store",
@@ -62,12 +87,18 @@ export class FolderVault implements VaultBackend {
     if (!res.ok) throw Error("Open the address printed by the Damai folder companion.");
     const mount: Mount = await res.json();
     if (!mount.id || !mount.epoch) throw Error("Missing folder identity.");
+    if (access)
+      try {
+        localStorage.setItem(key, access);
+      } catch {
+        /* This tab still has access. */
+      }
     const db = await openDB<Journal>("damai.folder-drafts." + mount.id, 1, {
       upgrade(db) {
         db.createObjectStore("drafts");
       },
     });
-    const vault = new FolderVault(mount, db, (url, init) => request(url, init));
+    const vault = new FolderVault(mount, db, send);
     try {
       await vault.refresh();
       return vault;

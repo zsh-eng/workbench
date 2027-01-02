@@ -117,6 +117,7 @@ final class BundledSite {
             "HTTP/1.1 200 OK", "Content-Type: \(mime)", "Content-Length: \(body.count)",
             "Content-Security-Policy: \(policy)", "X-Content-Type-Options: nosniff",
             "Referrer-Policy: no-referrer", "Cross-Origin-Resource-Policy: same-origin",
+            "X-DNS-Prefetch-Control: off",
             "Cache-Control: no-store", "Connection: close", "", "",
         ]
         var result = Data(headers.joined(separator: "\r\n").utf8)

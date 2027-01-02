@@ -18,18 +18,26 @@ To skip the dialog, supply a specific directory.
 bun run damai:folder --root "/absolute/path/to/Notes" --port 4278
 ```
 
-Open the printed URL. The default is [127.0.0.1:4278](http://127.0.0.1:4278/?folder=1).
+Use `--open` to launch the browser, or open the **private URL** printed
+when launching manually. Keep that link private. It contains a random
+access key in the fragment. Damai removes the fragment from the address
+bar, remembers the key on the local origin and sends it in a header on
+each folder request. Restarting the companion invalidates the old key.
+The default listener is `127.0.0.1:4278`.
 Keep the process running until saves finish. Stop with Control-C. To change
-folders, restart the companion and reload the page. Use separate ports for
+folders, restart the companion and use the new launch link. Use separate ports for
 simultaneous folders. Reuse the same browser profile, host and port to find
 pending drafts after a restart.
 
 Use a trusted Mac and an ordinary local notes directory. Start with a copy if
 you use other sync software. The companion exposes the **contents of the entire
-selected tree** to trusted local clients, including attachments. It rejects
-cross-origin browser requests. Other processes on your computer can imitate
-these request headers. Never tunnel this listener, publish it over the network
-or reuse a port previously occupied by an untrusted app.
+selected tree** to clients with that key, including attachments. It rejects
+cross-origin browser requests. Its content security policy restricts fetches,
+WebSockets, workers and embedded media to local resources. Opening a web link
+on purpose still navigates to the destination. A launch key cannot protect
+against another process with access to your account or browser profile.
+Never tunnel this listener, publish it over the network or reuse a port
+previously occupied by an untrusted app.
 
 ## What happens to my files?
 
@@ -78,7 +86,7 @@ writer to stop writing through a previously opened descriptor. Let writers
 finish before large external operations such as switching Git branches.
 
 The helper [folder.ts](scripts/folder.ts) accepts same-origin requests with
-`X-Damai: 1`. Discover `GET /api/folder` first, then send the returned
+`X-Damai: 1` and the launch key in `X-Damai-Access`. Discover `GET /api/folder` first, then send the returned
 `X-Damai-Folder` (id) and `X-Damai-Epoch` (per-process epoch) on all other
 requests. HTTP 409 signals stale state, a changed mount, an occupied path
 or a refused atomic operation. Refresh and reconcile before retrying. Reopen

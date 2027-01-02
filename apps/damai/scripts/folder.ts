@@ -10,7 +10,8 @@ const denied = () => new FolderError(403, "Access denied.");
 const missing = () => new FolderError(404, "Not found.");
 function app(root: string, req: Request, url: URL) {
   if (!["GET", "HEAD"].includes(req.method)) throw denied();
-  if (url.pathname === "/" && !url.search) return Response.redirect(url.origin + "/?folder=1", 302);
+  if ((url.pathname === "/" && url.search !== "?folder=1") || url.pathname === "/index.html")
+    return Response.redirect(url.origin + "/?folder=1", 302);
   let name: string;
   try {
     name = decodeURIComponent(url.pathname);
@@ -36,7 +37,24 @@ function app(root: string, req: Request, url: URL) {
       "Cross-Origin-Resource-Policy": "same-origin",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
+      "X-DNS-Prefetch-Control": "off",
+      // Send the same policy with dedicated worker scripts. Local fonts,
+      // the formatter and the PDF renderer never need third-party access.
+      "Content-Security-Policy": [
+        "default-src 'self'",
+        "connect-src 'self'",
+        "script-src 'self' 'wasm-unsafe-eval'",
+        "style-src 'self' 'unsafe-inline'",
+        "font-src 'self' data:",
+        "img-src 'self' blob: data:",
+        "media-src 'self' blob:",
+        "worker-src 'self' blob:",
+        "base-uri 'none'",
+        "frame-ancestors 'none'",
+        "frame-src 'none'",
+        "object-src 'none'",
+        "form-action 'none'",
+      ].join("; "),
     },
   });
 }
@@ -51,6 +69,9 @@ export function serveFolder(options: { root: string; port?: number; staticRoot?:
   )
     throw new FolderError(400, "Choose a folder separate from the Damai build.");
   const store = new FolderStore(options.root);
+  // Bind access to this launch. A loopback client can forge Fetch Metadata
+  // but cannot discover the secret through the static site or discovery API.
+  const access = crypto.randomUUID();
   function start() {
     return Bun.serve({
       hostname: "127.0.0.1",
@@ -71,10 +92,14 @@ export function serveFolder(options: { root: string; port?: number; staticRoot?:
           const host = req.headers.get("host");
           if (host !== "127.0.0.1:" + server.port && host !== "localhost:" + server.port)
             throw denied();
-          if (!url.pathname.startsWith("/api/")) return app(site, req, url);
+          if (!url.pathname.startsWith("/api/")) {
+            if (decodeURIComponent(url.pathname) !== url.pathname) throw denied();
+            return app(site, req, url);
+          }
           const origin = req.headers.get("origin");
           if (
             req.headers.get("x-damai") !== "1" ||
+            req.headers.get("x-damai-access") !== access ||
             req.headers.get("sec-fetch-site") !== "same-origin" ||
             (origin !== null && origin !== "http://" + host)
           )
@@ -124,8 +149,11 @@ export function serveFolder(options: { root: string; port?: number; staticRoot?:
   }
   try {
     const server = start();
+    const url = "http://127.0.0.1:" + server.port;
     return {
-      url: "http://127.0.0.1:" + server.port,
+      url,
+      access,
+      launchURL: url + "/?folder=1#access=" + access,
       folder: store.folder,
       async stop() {
         await server.stop(true);
@@ -164,9 +192,14 @@ function launch() {
     if (!root) return;
   }
   const server = serveFolder({ root, port: Number(values.port) });
-  console.log(JSON.stringify({ url: server.url, folder: server.folder }));
-  if (values.open && spawnSync("/usr/bin/open", [server.url + "/?folder=1"]).status !== 0)
-    console.error("Open the URL above in your browser.");
+  const opened = values.open && spawnSync("/usr/bin/open", [server.launchURL]).status === 0;
+  console.log(
+    JSON.stringify({
+      url: opened ? server.url + "/?folder=1" : server.launchURL,
+      folder: server.folder.label,
+    }),
+  );
+  if (!opened) console.error("Open the private URL above in your browser. Do not share it.");
   process.once("SIGINT", () => server.stop());
   process.once("SIGTERM", () => server.stop());
 }

@@ -819,7 +819,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
                 }
             case .photos, .place:
                 let gallery = JournalGallery(frame: layout.mediaFrame)
-                gallery.show(body, store: store, host: host, previewPin: host.previewsPin(event))
+                gallery.show(body, store: store, host: host)
                 media = gallery
             case .voice:
                 let player = JournalSound(frame: layout.mediaFrame)

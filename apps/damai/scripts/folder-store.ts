@@ -182,15 +182,18 @@ export class FolderStore {
         }
         const path = base + item.name;
         try {
-          checkPath(path);
           if (item.isDirectory()) {
             if (["node_modules", "__pycache__"].includes(pathKey(item.name))) continue;
+            // Validate this component as a parent, not a final filename.
+            // Finder allows a trailing space and it is part of the path.
+            checkPath(path + "/child");
             const before = sources.length + folders.length;
             walk(physical + "/", path + "/", trashId);
             // Each visible branch contributes a file or an empty leaf.
             // Send only leaf paths, leaving their ancestors implicit.
             if (!trashId && sources.length + folders.length === before) folders.push(path);
           } else if (item.isFile()) {
+            checkPath(path);
             const prior = this.paths.get(physical);
             const unchanged =
               !force &&

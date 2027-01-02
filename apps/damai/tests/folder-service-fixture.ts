@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   chmodSync,
+  existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
@@ -52,7 +53,7 @@ async function http() {
   chmodSync(file("Notes/A.md"), 0o640);
   const s = serveFolder({ root, port: 0, staticRoot: site });
   try {
-    const local = { "X-Damai": "1", "Sec-Fetch-Site": "same-origin" };
+    const local = { "X-Damai-Access": s.access, "X-Damai": "1", "Sec-Fetch-Site": "same-origin" };
     const headers = { ...local, "X-Damai-Epoch": s.folder.epoch, "X-Damai-Folder": s.folder.id };
     const api = s.url + "/api/folder";
     const get = (path: string) => fetch(api + path, { headers });
@@ -74,6 +75,13 @@ async function http() {
     assert.equal((await fetch(s.url + "/link/private.txt")).status, 404);
     assert.equal((await fetch(s.url + "/Notes/A.md")).status, 404);
     assert.equal((await fetch(api)).status, 403);
+    assert.equal(
+      (await fetch(api, { headers: { ...local, "X-Damai-Access": "wrong" } })).status,
+      403,
+    );
+    assert.equal((await fetch(s.url + "/index.html?vault=sample")).url, s.url + "/?folder=1");
+    assert.match(app.headers.get("Content-Security-Policy") ?? "", /connect-src 'self'/);
+    assert.equal(s.launchURL.split("#")[0], app.url);
     assert.equal(
       (await fetch(api, { headers: { ...local, Origin: "https://example.org" } })).status,
       403,
@@ -197,6 +205,13 @@ async function http() {
     assert.deepEqual(readFileSync(file(renamed.path)), Buffer.from(bytes));
     writeFileSync(file(renamed.path), "changed");
     assert.equal((await fetch(path, { headers })).status, 404);
+    mkdirSync(file("Legacy "));
+    writeFileSync(file("Legacy /A.md"), "original");
+    const legacy = (await pull()).items.find((item) => item.path === "Legacy /A.md");
+    assert.ok(legacy);
+    await post({ ...legacy, text: "edited" }, legacy.revision);
+    assert.equal(read("Legacy /A.md"), "edited");
+    assert(!existsSync(file("Legacy/A.md")));
   } finally {
     await s.stop();
   }

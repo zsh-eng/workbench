@@ -95,7 +95,7 @@ final class JournalGallery: UIView {
         for retry in retries { retry() }
     }
 
-    func show(_ body: JournalBody, store: JournalLocal, host: UIViewController, previewPin: Bool = false) {
+    func show(_ body: JournalBody, store: JournalLocal, host: UIViewController) {
         clear()
         switch body.kind {
         case .photos:
@@ -151,7 +151,7 @@ final class JournalGallery: UIView {
             guard let lat = body.latitude, let lon = body.longitude else { return }
             let center = CLLocationCoordinate2D(latitude: lat, longitude: lon)
             guard CLLocationCoordinate2DIsValid(center) else { return }
-            let card = JournalPlaceCard(center: center, label: body.label, automatic: previewPin)
+            let card = JournalPlaceCard(center: center, label: body.label)
             place = card
             addSubview(card)
         default: return
@@ -189,7 +189,7 @@ final class JournalGallery: UIView {
 
     // Called only when the user has chosen to preview a pin with Apple Maps.
     static func prepareMap(at center: CLLocationCoordinate2D, traits: UITraitCollection) {
-        JournalMapSnapshots.shared.request(center, traits: traits, trigger: .user)
+        JournalMapSnapshots.shared.request(center, traits: traits)
     }
 }
 
@@ -541,17 +541,14 @@ private final class JournalPhotoPage: UIViewController, UIScrollViewDelegate {
     }
 }
 
-// Picker, visible Journal pins and explicit taps share a small memory-only cache.
-// Imported coordinates require a tap. No geocoding or location access on scroll.
+// The picker and explicit preview taps share a memory-only cache. Appearing
+// cards can join an existing request but must never start or retry one.
 @MainActor
 private final class JournalMapSnapshots: NSObject {
     static let shared = JournalMapSnapshots()
-    enum Trigger { case cached, visible, user }
-    static let cooldown: Duration = .seconds(4)
     private final class Render {
         let key: String
         var deadline: Task<Void, Never>?
-        var retryAfter: ContinuousClock.Instant?
         var loader: MKMapSnapshotter?
         var snapshot: MKMapSnapshotter.Snapshot?
         let cards = NSHashTable<JournalPlaceCard>.weakObjects()
@@ -575,38 +572,36 @@ private final class JournalMapSnapshots: NSObject {
         for render in recent { render.cards.remove(card) }
     }
 
-    private func finish(_ render: Render, with result: MKMapSnapshotter.Snapshot?, failed: Bool = false) {
+    private func finish(_ render: Render, with result: MKMapSnapshotter.Snapshot?) {
         render.deadline?.cancel()
         render.deadline = nil
         let loader = render.loader
         render.loader = nil
         render.snapshot = result
         if result == nil {
-            if failed { render.retryAfter = .now.advanced(by: Self.cooldown) }
-            else { recent.removeAll { $0 === render } }
+            recent.removeAll { $0 === render }
             loader?.cancel()
         }
-        for card in render.cards.allObjects { card.display(result, retry: failed) }
+        for card in render.cards.allObjects { card.display(result) }
         render.cards.removeAllObjects()
     }
 
-    func request(_ center: CLLocationCoordinate2D, traits: UITraitCollection, trigger: Trigger, card: JournalPlaceCard? = nil) {
-        let key = "\(center.latitude):\(center.longitude):\(traits.userInterfaceStyle.rawValue):" +
-                  "\(traits.displayScale):\(traits.accessibilityContrast.rawValue)"
-        if let found = recent.first(where: { $0.key == key }) {
-            if let snapshot = found.snapshot { card?.display(snapshot); return }
-            if found.loader != nil {
-                if let card { card.loading(); found.cards.add(card) }
-                return
-            }
-            guard trigger != .cached else { return }
-            if trigger == .visible, let retry = found.retryAfter, retry > .now {
-                card?.display(nil, retry: true)
-                return
-            }
-            recent.removeAll { $0 === found }
-        }
-        guard trigger != .cached else { return }
+    private func key(_ center: CLLocationCoordinate2D, traits: UITraitCollection) -> String {
+        "\(center.latitude):\(center.longitude):\(traits.userInterfaceStyle.rawValue):" +
+        "\(traits.displayScale):\(traits.accessibilityContrast.rawValue)"
+    }
+
+    @discardableResult
+    func showCached(_ center: CLLocationCoordinate2D, traits: UITraitCollection, card: JournalPlaceCard?) -> Bool {
+        let key = key(center, traits: traits)
+        guard let render = recent.first(where: { $0.key == key }) else { return false }
+        if let snapshot = render.snapshot { card?.display(snapshot) }
+        else if let card { card.loading(); render.cards.add(card) }
+        return true
+    }
+
+    func request(_ center: CLLocationCoordinate2D, traits: UITraitCollection, card: JournalPlaceCard? = nil) {
+        guard !showCached(center, traits: traits, card: card) else { return }
         guard CLLocationCoordinate2DIsValid(center), abs(center.latitude) < 85.05,
               UIApplication.shared.applicationState != .background else {
             card?.display(nil)
@@ -615,12 +610,17 @@ private final class JournalMapSnapshots: NSObject {
         if recent.count >= 8, let oldest = recent.first(where: { $0.loader == nil }) ?? recent.first {
             finish(oldest, with: nil)
         }
+        #if DAMAI_JOURNAL_BENCHMARK && targetEnvironment(simulator)
+        // The isolated UI fixture counts attempts without contacting Maps.
+        JournalBenchmark.mapRequests += 1
+        card?.display(nil)
+        #else
         let settings = MKMapSnapshotter.Options()
         settings.size = CGSize(width: 286, height: 126)
         settings.traitCollection = traits
         settings.region = MKCoordinateRegion(center: center, latitudinalMeters: 380, longitudinalMeters: 765)
         settings.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
-        let render = Render(key)
+        let render = Render(key(center, traits: traits))
         if let card { card.loading(); render.cards.add(card) }
         let loader = MKMapSnapshotter(options: settings)
         render.loader = loader
@@ -628,12 +628,13 @@ private final class JournalMapSnapshots: NSObject {
         render.deadline = Task { [weak self, weak render] in
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             guard let render, render.loader != nil else { return }
-            self?.finish(render, with: nil, failed: true)
+            self?.finish(render, with: nil)
         }
         loader.start { [weak self, weak render] result, _ in
             guard let render, render.loader != nil else { return }
-            self?.finish(render, with: result, failed: result == nil)
+            self?.finish(render, with: result)
         }
+        #endif
     }
 }
 
@@ -648,14 +649,8 @@ private final class JournalPlaceCard: UIView {
     private let arrow = UIImageView(image: JournalChrome.symbol("arrow.up.forward", size: 13, weight: .semibold))
     private var point = CGPoint(x: 0.5, y: 0.5)
 
-    private let automatic: Bool
-    private var pending: Task<Void, Never>?
-    private var viewport: NSKeyValueObservation?
-    private var retried = false
-
-    init(center: CLLocationCoordinate2D, label: String?, automatic: Bool) {
+    init(center: CLLocationCoordinate2D, label: String?) {
         centerPoint = center
-        self.automatic = automatic
         super.init(frame: .zero)
         title.text = JournalPlaceLabel.first(label) ?? "Pinned location"
         title.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -691,8 +686,6 @@ private final class JournalPlaceCard: UIView {
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self, UITraitAccessibilityContrast.self]) {
             (card: JournalPlaceCard, _) in card.refresh()
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(resume),
-                                               name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
     override func didMoveToWindow() {
@@ -700,67 +693,17 @@ private final class JournalPlaceCard: UIView {
         refresh()
     }
 
-    @objc private func resume() {
-        if window != nil, automatic, map.image == nil, preview.isEnabled { refresh() }
-    }
-
-    private func cancelWait() {
-        viewport = nil
-        pending?.cancel()
-        pending = nil
-    }
-
     private func refresh() {
-        cancelWait()
         JournalMapSnapshots.shared.detach(self)
         map.image = nil
         point = CGPoint(x: 0.5, y: 0.5)
-        retried = false
         preview.isEnabled = true
         preview.accessibilityLabel = "Load preview with Apple Maps"
         hint.isHidden = false
-        hint.text = automatic ? "Loading map…" : "Preview with Apple Maps"
+        hint.text = "Preview with Apple Maps"
         setNeedsLayout()
         guard window != nil else { return }
-        // Reuse the picker's result immediately, even when still in flight.
-        JournalMapSnapshots.shared.request(centerPoint, traits: traitCollection, trigger: .cached, card: self)
-        schedule()
-    }
-
-    // Being configured by a table prefetch is not an appearance. Wait briefly
-    // for a flick to settle before sending visible, confirmed pins to MapKit.
-    private func schedule(after delay: Duration = .milliseconds(180)) {
-        guard automatic, window != nil, map.image == nil, preview.isEnabled, pending == nil else { return }
-        pending = Task { [weak self] in
-            do { try await Task.sleep(for: delay) } catch { return }
-            guard !Task.isCancelled, let self else { return }
-            pending = nil
-            loadIfVisible()
-        }
-    }
-
-    private func loadIfVisible() {
-        guard window != nil, UIApplication.shared.applicationState == .active else { return }
-        var parent = superview
-        while let view = parent {
-            guard !view.isHidden, view.alpha > 0.01 else { return }
-            if let scroll = view as? UIScrollView {
-                if scroll.isDragging || scroll.isDecelerating { schedule(); return }
-                let visible = scroll.bounds.inset(by: scroll.adjustedContentInset)
-                if !visible.intersects(preview.convert(preview.bounds, to: scroll)) {
-                    // A long caption can enter the viewport before its pin.
-                    if viewport == nil {
-                        viewport = scroll.observe(\.contentOffset) { [weak self] _, _ in
-                            MainActor.assumeIsolated { self?.schedule() }
-                        }
-                    }
-                    return
-                }
-            }
-            parent = view.superview
-        }
-        viewport = nil
-        JournalMapSnapshots.shared.request(centerPoint, traits: traitCollection, trigger: .visible, card: self)
+        JournalMapSnapshots.shared.showCached(centerPoint, traits: traitCollection, card: self)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -782,29 +725,21 @@ private final class JournalPlaceCard: UIView {
 
     @objc private func load() {
         guard map.image == nil else { openMaps(); return }
-        cancelWait()
-        retried = true
-        JournalMapSnapshots.shared.request(centerPoint, traits: traitCollection, trigger: .user, card: self)
+        JournalMapSnapshots.shared.request(centerPoint, traits: traitCollection, card: self)
     }
 
     func loading() {
-        cancelWait()
         hint.text = "Loading map…"
         preview.accessibilityLabel = hint.text
         preview.isEnabled = false
     }
 
-    func display(_ result: MKMapSnapshotter.Snapshot?, retry: Bool = false) {
-        cancelWait()
+    func display(_ result: MKMapSnapshotter.Snapshot?) {
         preview.isEnabled = true
         guard let result, case let marker = result.point(for: centerPoint),
               CGRect(origin: .zero, size: result.image.size).contains(marker) else {
             hint.text = "Map unavailable · Retry"
             preview.accessibilityLabel = "Retry Apple Maps preview"
-            if retry, !retried {
-                retried = true
-                schedule(after: JournalMapSnapshots.cooldown)
-            }
             return
         }
         point = CGPoint(x: marker.x / result.image.size.width, y: marker.y / result.image.size.height)

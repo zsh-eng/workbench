@@ -29,10 +29,13 @@ for (const engine of [chromium, webkit]) {
     const requests: string[] = [];
     page.on("request", (r) => requests.push(r.url()));
     const start = performance.now();
-    await page.goto(service.url);
+    await page.goto(service.launchURL);
     const input = page.locator(".cm-content").first();
     await expect(input).toContainText("three");
     const opened = performance.now() - start;
+    assert.equal(page.url(), service.url + "/?folder=1");
+    await page.reload();
+    await expect(input).toContainText("three");
     mkdirSync(join(root, "Empty"));
     await expect(page.locator("[data-path=Empty]")).toHaveCount(1);
     const disk = () => readFileSync(file, "utf8");
@@ -67,9 +70,35 @@ for (const engine of [chromium, webkit]) {
     await expect(page.getByRole("option", { selected: true })).toContainText("updated");
     unlinkSync(join(root, "Beta.md"));
     await expect(page.locator(".cm-content")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    // Exercise the merged properties editor against real files, including
+    // a comment and a passive remote image which must not make a request.
+    const yaml = join(root, "Book.md");
+    const body =
+      "---\nkindle-sync:\n  author: Earlier # keep\n  highlightsCount: 42\n---\nBook\n\n![image](https://outbound.invalid/test.png)";
+    writeFileSync(yaml, body);
+    await page.locator('[data-path="Book.md"]').click();
+    const inline = page.locator('[data-properties="inline"]');
+    await inline.getByRole("button", { name: "Edit Author" }).click();
+    const author = inline.getByRole("textbox", { name: "Author" });
+    await author.fill("Later");
+    await author.press("Enter");
+    await expect.poll(() => readFileSync(yaml, "utf8")).toBe(body.replace("Earlier", "Later"));
+    await page.keyboard.press("Meta+Shift+b");
+    await page
+      .getByRole("complementary", { name: "Note details" })
+      .getByRole("button", { name: "Properties", exact: true })
+      .click();
+    await expect(page.locator('[data-properties="inspector"]')).toContainText("Later");
+    await expect(page.getByRole("button", { name: "Version history" })).toHaveCount(0);
     assert(
       !requests.some((url) => /loro.*wasm|\/api\/changes|write\.worker/.test(url)),
       requests.join(","),
+    );
+    assert(!requests.some((r) => r.includes(service.access)));
+    assert.deepEqual(
+      requests.filter((r) => /^https?:/.test(r) && new URL(r).origin !== service.url),
+      [],
     );
     assert.deepEqual(errors, []);
     console.log({
@@ -79,6 +108,7 @@ for (const engine of [chromium, webkit]) {
       compare: true,
       watch: true,
       search: true,
+      properties: true,
     });
   } finally {
     await browser.close();
