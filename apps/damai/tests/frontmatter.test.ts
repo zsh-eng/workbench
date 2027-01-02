@@ -144,3 +144,14 @@ it("round-trips deterministic scalar and array edits without introducing YAML ke
     assert.deepEqual(parse(yaml), { key: next, keep: 12 });
   }
 });
+
+it("rejects a stale form even if React hasn't rerendered, accepting unrelated updates", () => {
+  const source = "---\ntitle: One\nauthor: First\n---";
+  const author = parseFrontmatter(source)!.fields[1];
+  expect(
+    propertyChange(source.replace("First", "Second"), author.path, "Third", author),
+  ).toBeNull();
+  expect(
+    propertyChange(source.replace("One", "A longer title"), author.path, "Third", author)?.insert,
+  ).toBe("Third");
+});

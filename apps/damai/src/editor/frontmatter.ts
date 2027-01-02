@@ -131,13 +131,20 @@ function encode(value: Property["value"], style?: Scalar["type"]) {
 // Only return an edit if re-reading the patched header yields exactly the
 // requested field and identical siblings. Re-read the current text on commit
 // so offsets from an older revision cannot overwrite a different property.
-export function propertyChange(text: string, path: string[], value: Property["value"]) {
+export function propertyChange(
+  text: string,
+  path: string[],
+  value: Property["value"],
+  baseline?: Property,
+) {
   const parsed = inspect(text);
   if (!parsed) return null;
   const { doc, offset, header } = parsed;
   const field = header.fields.find(
     (f) => f.path.length === path.length && path.every((k, i) => f.path[i] === k),
   );
+  // React can still be showing the previous frame when a peer edit lands.
+  if (baseline && JSON.stringify(field) !== JSON.stringify(baseline)) return null;
   if (!field?.editable || JSON.stringify(field.value) === JSON.stringify(value)) return null;
   const node = doc.getIn(path, true);
   if ((!isScalar(node) && !isSeq(node)) || !node.range) return null;
