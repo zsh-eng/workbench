@@ -251,3 +251,27 @@ test("widening a narrow Mac window keeps the formatter dormant", async ({ app })
   await expect(app.locator('[data-platform="ios"]').first()).toBeHidden();
   expect(workers()).toHaveLength(0);
 });
+
+test("the warm formatter survives a cached visit and stops on document replacement", async ({
+  app,
+}) => {
+  const workers = () => app.workers().filter((w) => w.url().includes("format.worker"));
+  await addNote(app, "Tide chart", sample);
+  expect(workers()).toHaveLength(0);
+  await key(app, "Alt+Shift+f");
+  await expect(editor(app)).toContainText(formatted);
+  await expect.poll(() => workers().length).toBe(1);
+  const engine = workers()[0];
+  await app.setViewportSize({ width: 640, height: 820 });
+  await expect(app.locator('[data-platform="ios"]').first()).toBeVisible();
+  await app.setViewportSize({ width: 1240, height: 820 });
+  await expect(app.locator('[data-platform="ios"]').first()).toBeHidden();
+  const hide = (persisted: boolean) =>
+    app.evaluate((persisted) => {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted }));
+    }, persisted);
+  await hide(true);
+  expect(workers()[0]).toBe(engine);
+  await hide(false);
+  await expect.poll(() => workers().length).toBe(0);
+});
