@@ -1,0 +1,39 @@
+#!/bin/zsh -f
+set -eu
+resources="${0:A:h:h}"
+case "${1:-help}" in
+  help|--help|-h)
+    case "${2:-}" in
+      docs|guides) exec /bin/cat "$resources/GUIDES.md" ;;
+    esac
+    cat <<'HELP'
+Damai Desktop
+  damai open [FOLDER]   Open a local vault or choose one
+  damai guides          Order a docs folder with YAML
+  damai --version       Show the installed version
+
+Optional local hub (requires Bun and a separate hub directory)
+  damai list --home DIR
+  damai serve --home DIR
+  damai hub --help      Show all hub commands
+HELP
+    ;;
+  guides|docs) exec /bin/cat "$resources/GUIDES.md" ;;
+  --version|-v) exec /usr/bin/plutil -extract CFBundleShortVersionString raw "$resources/../Info.plist" ;;
+  open)
+    shift
+    app="${resources:h:h}"
+    if (( $# == 0 )); then exec /usr/bin/open -a "$app"; fi
+    if (( $# != 1 )) || [[ ! -d "$1" ]]; then
+      echo "Usage: damai open [FOLDER]" >&2
+      exit 2
+    fi
+    exec /usr/bin/open -n -a "$app" --args --vault "${1:P}"
+    ;;
+  *)
+    if [[ "$1" == hub ]]; then shift; fi
+    export PATH="$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    command -v bun >/dev/null || { echo "Hub commands require Bun." >&2; exit 1; }
+    exec bun --no-install --no-env-file "$resources/hub/bin/cli.mjs" "$@"
+    ;;
+esac

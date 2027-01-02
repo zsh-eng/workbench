@@ -11,6 +11,19 @@ and exchange, such as APFS. It uses the system WebKit. No account, server,
 browser companion or IndexedDB database is required. The web version still
 supports the [browser companion](FOLDER.md).
 
+## Command line
+
+With the app in Applications, add this line to `~/.zshrc` and open a new terminal.
+
+```sh
+export PATH="/Applications/Damai Desktop.app/Contents/Resources/bin:$PATH"
+```
+
+`damai open ~/Notes` opens a local folder. Run `damai guides` (or `damai docs`)
+for [page ordering and a YAML example](GUIDES.md). Both commands work offline
+without Bun. The optional [hub commands](HUB.md) require Bun and use a
+separate hub database. Point `--home` at the hub directory, never your vault.
+
 ## Files and recovery
 
 - The vault is the source of truth. Rust scans Markdown and text files up to
@@ -76,10 +89,9 @@ because it passes through memory on its way to the native save dialog.
 
 The desktop build checks the emitted chunks for browser storage and
 unexpected plugins. Only the PDF viewer and formatter may include Wasm.
-Math and diagrams stay in source form. The Apple Silicon test build
-occupied about 17 MiB including the embedded frontend. The initial JS and CSS
-totalled 1,312,190 bytes (426,876 gzip) and other JS and CSS totalled 2,784,313
-bytes (909,042 gzip). All ship inside the local executable.
+Math and diagrams stay in source form. The optional hub's browser assets
+and JS Loro runtime ship separately in Resources. The folder editor loads
+its own embedded frontend.
 
 The default build excludes Loro. The Rust `sync` feature adds a
 `native_sync` command that accepts a base64 Loro snapshot, optional Markdown
