@@ -194,7 +194,7 @@ export function Recorder({ done, fail, trigger, recording, enabled }: Props) {
         <div {...stylex.props(s.status)}>
           <Icon glyph={Trash2} label="Discard recording" onClick={abort} />
           <span>{elapsed(ms)}</span>
-          <Wave levels={levels.length ? levels : [0]} fraction={1} />
+          <Wave levels={levels.length ? levels : [0]} />
           {mode === "asking" ? (
             <span {...stylex.props(s.caption)}>Microphone…</span>
           ) : drag === "cancel" ? (

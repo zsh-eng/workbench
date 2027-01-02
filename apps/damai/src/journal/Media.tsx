@@ -9,7 +9,7 @@ import {
   type Ref,
 } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { ArrowUpRight, FileText, MapPin, Pause, Play, VolumeX } from "lucide-react";
+import { MapPin, Pause, Play, VolumeX } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import type { Photo as OpenPhoto } from "../shell/workspace";
 import type { JournalBody, ObjectRef, Photo } from "./model";
@@ -27,7 +27,7 @@ const s = stylex.create({
     backgroundColor: t.canvas,
   },
   single: { gridTemplateColumns: "1fr" },
-  withText: { marginBottom: 6 },
+  withText: { marginBottom: 6, borderBottomLeftRadius: 5, borderBottomRightRadius: 5 },
   thumb: {
     display: "block",
     backgroundColor: t.well,
@@ -57,18 +57,43 @@ const s = stylex.create({
     width: "100%",
     paddingBlock: 6,
   },
-  leading: {
+  document: {
+    alignItems: "flex-start",
+    gap: 13,
+    paddingBlock: 0,
+    ":hover": { "--sheet-lift": "translateY(-2px) rotate(-3deg)" },
+  },
+  sheet: {
+    width: 35,
+    height: 45,
+    marginTop: 2,
+    flexShrink: 0,
+    color: t.accent,
+    backgroundColor: t.pop,
+    borderRadius: 4,
+    boxShadow: t.miniShadow,
+    "@media (prefers-reduced-motion: no-preference)": {
+      transform: "var(--sheet-lift, none)",
+      transitionProperty: "transform",
+      transitionDuration: d.enter,
+      transitionTimingFunction: d.ease,
+    },
+  },
+  place: { gap: 11, paddingBlock: 0 },
+  map: {
     display: "grid",
     placeItems: "center",
-    color: t.accent,
+    position: "relative",
     width: 40,
-    height: 44,
+    height: 40,
     flexShrink: 0,
-    backgroundColor: t.canvas,
     borderRadius: 11,
-    boxShadow: t.miniShadow,
+    overflow: "hidden",
+    color: t.accent,
+    backgroundColor: t.accentSoft,
   },
-  place: { borderRadius: 99, width: 38, height: 38, boxShadow: "none" },
+  streets: { position: "absolute", inset: 0, color: t.canvas },
+  pin: { position: "relative", color: t.canvas, fill: t.accent },
   col: { flex: 1, minWidth: 0 },
   detail: {
     color: t.muted,
@@ -79,33 +104,38 @@ const s = stylex.create({
     marginTop: 3,
   },
   title: {
-    fontWeight: 590,
+    fontWeight: 600,
     color: t.ink,
     letterSpacing: "-.016em",
     lineHeight: "1.35",
     overflowWrap: "anywhere",
-    display: "block",
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+    textWrap: "pretty",
   },
   summary: {
     display: "-webkit-box",
-    WebkitLineClamp: 3,
+    WebkitLineClamp: 2,
     WebkitBoxOrient: "vertical",
     overflow: "hidden",
-    lineHeight: "1.44",
+    lineHeight: "1.39",
     color: t.muted,
     marginTop: 4,
     fontSize: "0.93em",
     overflowWrap: "anywhere",
   },
-  open: { flexShrink: 0, color: t.muted },
+  audio: { paddingBlock: 0, gap: 11 },
   play: {
     display: "grid",
     placeItems: "center",
     borderRadius: 99,
     color: t.canvas,
     backgroundColor: t.accent,
-    width: 38,
-    height: 38,
+    width: 31,
+    height: 31,
+    "@media (pointer:coarse)": { width: 44, height: 44 },
     flexShrink: 0,
     ":disabled": { opacity: 0.48 },
   },
@@ -127,7 +157,13 @@ const s = stylex.create({
     color: t.accent,
     pointerEvents: "none",
   },
-  rail: { opacity: 0.36 },
+  // The soft edge straddles several peaks, even between the recorded bars.
+  // Overscan by its width so the extreme positions are fully dim / fully lit.
+  playbackWave: {
+    maskImage: "linear-gradient(to right, black calc(50% - 6px), rgba(0,0,0,.5) calc(50% + 6px))",
+    maskSize: "calc(200% + 12px) 100%",
+    maskRepeat: "no-repeat",
+  },
   range: {
     position: "absolute",
     inset: 0,
@@ -138,7 +174,9 @@ const s = stylex.create({
     cursor: "pointer",
     touchAction: "pan-y",
   },
+
   duration: {
+    textAlign: "right",
     fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
     fontSize: d.small,
@@ -273,8 +311,8 @@ function Tile({
   );
 }
 
-const clipPath = (fraction: number) =>
-  "inset(0 " + (100 - Math.min(1, Math.max(0, fraction)) * 100) + "% 0 0)";
+const wavePosition = (fraction: number) => (1 - Math.min(1, Math.max(0, fraction))) * 100 + "% 0%";
+
 export function Wave({
   levels,
   fraction = 0,
@@ -282,10 +320,9 @@ export function Wave({
 }: {
   levels: number[];
   fraction?: number;
-  progress?: Ref<SVGPathElement>;
+  progress?: Ref<SVGSVGElement>;
 }) {
-  // One path per layer, even in long runs of clips. Keep a fixed spacing
-  // as the microphone starts and new bars arrive at the right edge.
+  // Keep one fixed path. Only the mask moves during playback.
   const shape = useMemo(() => {
     const count = Math.max(30, levels.length);
     let d = "";
@@ -299,7 +336,9 @@ export function Wave({
   return (
     <svg
       aria-hidden
-      {...stylex.props(s.track)}
+      ref={progress}
+      {...stylex.props(s.track, !!progress && s.playbackWave)}
+      style={progress ? { maskPosition: wavePosition(fraction) } : undefined}
       viewBox={shape.box}
       preserveAspectRatio="none"
       stroke="currentColor"
@@ -307,8 +346,7 @@ export function Wave({
       strokeLinecap="round"
       strokeWidth={2.55}
     >
-      <path d={shape.d} {...stylex.props(s.rail)} />
-      <path ref={progress} d={shape.d} style={{ clipPath: clipPath(fraction) }} />
+      <path d={shape.d} />
     </svg>
   );
 }
@@ -316,7 +354,7 @@ type Audio = Extract<JournalBody, { kind: "voice" }>;
 export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?: boolean }) {
   const sound = useRef<HTMLAudioElement>(null);
   const url = useURL(blob);
-  const progress = useRef<SVGPathElement>(null);
+  const progress = useRef<SVGSVGElement>(null);
   const [active, set] = useState<string>(),
     [current, seek] = useState(0),
     [duration, measure] = useState(body.duration),
@@ -331,7 +369,7 @@ export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?
     if (!audio || !mask || !playing) return;
     let frame = 0;
     const draw = () => {
-      mask.style.clipPath = clipPath((audio.currentTime * 1000) / Math.max(1, duration));
+      mask.style.maskPosition = wavePosition((audio.currentTime * 1000) / Math.max(1, duration));
       if (!audio.paused) frame = requestAnimationFrame(draw);
     };
     draw();
@@ -351,7 +389,7 @@ export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?
     };
   }, [url]);
   return (
-    <div {...stylex.props(s.media)}>
+    <div {...stylex.props(s.media, s.audio)}>
       <audio
         key={url ?? "deferred"}
         ref={sound}
@@ -359,7 +397,11 @@ export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?
         preload="none"
         onPlay={() => set(url)}
         onLoadStart={() => seek(0)}
-        onPause={() => set(undefined)}
+        onPause={(e) => {
+          const audio = e.currentTarget;
+          seek(audio.ended ? 0 : audio.currentTime * 1000);
+          set(undefined);
+        }}
         onTimeUpdate={(e) => seek(e.currentTarget.currentTime * 1000)}
         onDurationChange={(e) => {
           const n = e.currentTarget.duration;
@@ -387,9 +429,9 @@ export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?
         {bad || failed ? (
           <VolumeX size={17} />
         ) : playing ? (
-          <Pause size={16} fill="currentColor" />
+          <Pause size={14} fill="currentColor" />
         ) : (
-          <Play size={16} fill="currentColor" />
+          <Play size={14} fill="currentColor" />
         )}
       </button>
       <div {...stylex.props(s.slider)}>
@@ -411,8 +453,8 @@ export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?
           }}
         />
       </div>
-      <span {...stylex.props(s.duration)}>
-        {bad || failed ? "Unavailable" : elapsed(playing ? current : duration)}
+      <span {...stylex.props(s.duration)} style={{ minWidth: elapsed(duration).length + "ch" }}>
+        {bad || failed ? "Unavailable" : elapsed(playing || current > 0 ? current : duration)}
       </span>
     </div>
   );
@@ -436,15 +478,19 @@ export function Place({ body }: { body: Location }) {
   });
   return (
     <a
-      {...stylex.props(s.media)}
+      {...stylex.props(s.media, s.place)}
       href={"https://maps.apple.com/?" + params}
       rel="noopener noreferrer"
       target="_blank"
       data-external=""
       aria-label="Open in Apple Maps"
     >
-      <span {...stylex.props(s.leading, s.place)}>
-        <MapPin size={21} strokeWidth={1.7} />
+      <span {...stylex.props(s.map)} aria-hidden>
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" {...stylex.props(s.streets)}>
+          <path d="M26 -3 8 43 M-2 6 42 27" strokeWidth="5" />
+          <path d="M-2 28 42 8 M9 -3 31 43" strokeWidth="2" />
+        </svg>
+        <MapPin size={22} strokeWidth={1.8} {...stylex.props(s.pin)} />
       </span>
       <span {...stylex.props(s.col)}>
         <span {...stylex.props(s.title)}>{label || "Pinned location"}</span>
@@ -452,7 +498,6 @@ export function Place({ body }: { body: Location }) {
           {latitude.toFixed(5)}, {longitude.toFixed(5)}
         </span>
       </span>
-      <ArrowUpRight size={14} {...stylex.props(s.open)} />
     </a>
   );
 }
@@ -494,18 +539,29 @@ export const Attachment = memo(function Attachment({
     case "document":
       return (
         <button
-          {...stylex.props(s.media)}
+          {...stylex.props(s.media, s.document)}
           onClick={() => edit(head)}
           aria-label={"Open " + b.title}
         >
-          <span {...stylex.props(s.leading)}>
-            <FileText size={21} strokeWidth={1.65} />
-          </span>
+          <svg
+            aria-hidden
+            viewBox="0 0 35 45"
+            fill="none"
+            strokeLinecap="round"
+            {...stylex.props(s.sheet)}
+          >
+            <path d="M7 9h13" stroke="currentColor" strokeWidth="2.3" />
+            <path
+              d="M7 16h21M7 21h21M7 26h15M7 31h21M7 36h11"
+              stroke="var(--muted)"
+              strokeOpacity=".34"
+              strokeWidth="1.4"
+            />
+          </svg>
           <span {...stylex.props(s.col)}>
             <span {...stylex.props(s.title)}>{b.title}</span>
             {b.text && <span {...stylex.props(s.summary)}>{b.text}</span>}
           </span>
-          <ArrowUpRight size={15} {...stylex.props(s.open)} />
         </button>
       );
   }

@@ -197,13 +197,13 @@ const s = stylex.create({
   bubble: {
     display: "flow-root",
     padding: "9px 13px 8px",
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: "1.47",
     letterSpacing: "-.011em",
     position: "relative",
-    borderRadius: 19,
+    borderRadius: "17px 17px 6px 17px",
     color: t.ink,
-    backgroundColor: t.accentSoft,
+    backgroundColor: "color-mix(in srgb, var(--accent) 6%, var(--canvas))",
     maxWidth: "min(82%,560px)",
     minWidth: 78,
     overflowWrap: "anywhere",
@@ -215,26 +215,40 @@ const s = stylex.create({
     },
   },
   joinBefore: { borderTopRightRadius: 6 },
-  joinAfter: { borderBottomRightRadius: 6 },
-  end: { borderBottomRightRadius: 8 },
-  doc: { width: "min(86%,387px)", paddingInline: 15 },
-  media: { width: "min(80%,304px)" },
+  doc: { width: "min(86%,348px)", paddingBlock: 12 },
+  media: { width: "min(80%,302px)" },
+  place: { width: "min(82%,294px)", paddingInline: 10 },
+  locationRow: { display: "flex", alignItems: "flex-end", gap: 8, flexWrap: "wrap" },
+  locationContent: { flex: "1 1 174px", minWidth: 0 },
+  footer: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    rowGap: 4,
+    columnGap: 8,
+    color: t.muted,
+    fontSize: d.micro,
+    marginTop: 3,
+  },
+  documentFooter: { marginTop: 8, paddingInlineStart: 48 },
+  metaTime: { marginTop: 0, marginLeft: "auto" },
   disclosure: {
     display: "flex",
     alignItems: "center",
     gap: 4,
-    minHeight: 32,
+    minHeight: 24,
     paddingInline: 5,
     marginInlineStart: -5,
     borderRadius: 8,
-    color: t.accent,
-    fontSize: d.ui,
-    fontWeight: 530,
+    color: t.muted,
+    fontSize: d.small,
+    fontWeight: 450,
     "@media (hover:hover)": { ":hover": { backgroundColor: t.hover } },
     "@media (pointer:coarse)": { minHeight: 44 },
   },
-  speech: { marginBottom: 6 },
-  photos: { padding: 10, width: "min(83%,326px)" },
+  speech: { marginTop: 4, fontSize: "0.94em" },
+  withCaption: { marginTop: 6, display: "block" },
+  photos: { padding: 10, width: "min(83%,315px)" },
   text: { whiteSpace: "pre-wrap", userSelect: "text", WebkitUserSelect: "text" },
   link: {
     color: t.accent,
@@ -269,7 +283,6 @@ const s = stylex.create({
     verticalAlign: "bottom",
   },
   stamp: { position: "absolute", bottom: 8, right: 13 },
-  solo: { float: "right", marginTop: 2 },
   marked: { fontWeight: 580, color: t.accent },
   onPhoto: {
     position: "absolute",
@@ -343,26 +356,29 @@ function Text({ text, stamp }: { text: string; stamp: string }) {
   );
 }
 type Fold = (control: HTMLButtonElement, change: () => void) => void;
-function Transcript({ text, fold }: { text: string; fold: Fold }) {
+function Transcript({ text, fold, stamp }: { text: string; fold: Fold; stamp?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
     <>
-      <button
-        type="button"
-        {...stylex.props(s.disclosure)}
-        aria-label={open ? "Hide transcript" : "Show transcript"}
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={(event) => {
-          event.stopPropagation();
-          fold(event.currentTarget, () => setOpen(!open));
-        }}
-      >
-        Transcript
-        <Chevron aria-hidden size={15} />
-      </button>
+      <div {...stylex.props(s.footer)}>
+        <button
+          type="button"
+          {...stylex.props(s.disclosure)}
+          aria-label={open ? "Hide transcript" : "Show transcript"}
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={(event) => {
+            event.stopPropagation();
+            fold(event.currentTarget, () => setOpen(!open));
+          }}
+        >
+          Transcript
+          <Chevron aria-hidden size={13} />
+        </button>
+        {stamp}
+      </div>
       {open && (
         <div id={id} dir="auto" {...stylex.props(s.text, s.speech)}>
           {text}
@@ -384,7 +400,6 @@ type Item = Actions & {
   head: Head;
   date?: string;
   before: boolean;
-  after: boolean;
   arrival: boolean;
   marked: boolean;
 };
@@ -399,7 +414,6 @@ const Message = memo(function Message({
   head,
   date,
   before,
-  after,
   arrival,
   marked,
 }: Item) {
@@ -407,6 +421,25 @@ const Message = memo(function Message({
     body = e.body;
   const conflicted = head.tips.length > 1;
   const label = conflicted ? "Concurrent edits" : head.count > 1 || e.clock > 1 ? "Edited" : "";
+  const caption = body.kind === "document" ? "" : body.text;
+  const transcript = body.kind === "voice" && body.transcript?.trim() ? body.transcript : undefined;
+  const attachment = <Attachment db={db} head={head} open={photo} edit={edit} />;
+  const stamp = (
+    <button
+      {...stylex.props(
+        s.time,
+        caption ? s.stamp : s.metaTime,
+        conflicted && s.marked,
+        body.kind === "photos" && !body.text && s.onPhoto,
+      )}
+      aria-label={label ? label + " · Entry history" : "Entry details"}
+      title={revisionTime(e)}
+      onClick={() => actions(head)}
+    >
+      {label && label + " · "}
+      <time dateTime={new Date(e.createdAt).toISOString()}>{timeOf(e)}</time>
+    </button>
+  );
   return (
     <>
       {date && (
@@ -434,10 +467,10 @@ const Message = memo(function Message({
           {...stylex.props(
             s.bubble,
             before && s.joinBefore,
-            after ? s.joinAfter : s.end,
             body.kind === "photos" && s.photos,
             body.kind === "document" && s.doc,
-            (body.kind === "place" || body.kind === "voice") && s.media,
+            body.kind === "voice" && s.media,
+            body.kind === "place" && s.place,
             marked && s.last,
           )}
           onContextMenu={(event) => {
@@ -455,27 +488,38 @@ const Message = memo(function Message({
           }}
         >
           {e.reply && <Quotation db={db} reply={e.reply} follow={follow} />}
-          <Attachment db={db} head={head} open={photo} edit={edit} />
-          {body.kind === "voice" && body.transcript?.trim() && (
-            <Transcript key={e.id} text={body.transcript} fold={fold} />
+          {body.kind === "place" && !caption ? (
+            <div {...stylex.props(s.locationRow)}>
+              <div {...stylex.props(s.locationContent)}>{attachment}</div>
+              {stamp}
+            </div>
+          ) : (
+            <>
+              {attachment}
+              {body.kind === "document" ? (
+                <div {...stylex.props(s.footer, s.documentFooter)}>
+                  <span>Document</span>
+                  {stamp}
+                </div>
+              ) : transcript ? (
+                <Transcript key={e.id} text={transcript} fold={fold} stamp={!caption && stamp} />
+              ) : body.kind === "voice" && !caption ? (
+                <div {...stylex.props(s.footer)}>{stamp}</div>
+              ) : (
+                !caption && stamp
+              )}
+              {caption && (
+                <div
+                  {...stylex.props(
+                    (body.kind === "voice" || body.kind === "place") && s.withCaption,
+                  )}
+                >
+                  <Text text={caption} stamp={(label ? label + " · " : "") + timeOf(e)} />
+                  {stamp}
+                </div>
+              )}
+            </>
           )}
-          {body.kind !== "document" && body.text && (
-            <Text text={body.text} stamp={(label ? label + " · " : "") + timeOf(e)} />
-          )}
-          <button
-            {...stylex.props(
-              s.time,
-              body.kind !== "document" && body.text ? s.stamp : s.solo,
-              conflicted && s.marked,
-              body.kind === "photos" && !body.text && s.onPhoto,
-            )}
-            aria-label={label ? label + " · Entry history" : "Entry details"}
-            title={revisionTime(e)}
-            onClick={() => actions(head)}
-          >
-            {label && label + " · "}
-            <time dateTime={new Date(e.createdAt).toISOString()}>{timeOf(e)}</time>
-          </button>
         </div>
       </article>
     </>
@@ -845,7 +889,6 @@ export class Timeline extends PureComponent<Props, State> {
             {edge(index)}
             {items.map((head, i) => {
               const a = items[i - 1],
-                b = items[i + 1],
                 day = localDay(head.event),
                 id = head.event.message;
               const group = !a || day !== localDay(a.event) ? dayLabel(day, date) : undefined;
@@ -876,7 +919,6 @@ export class Timeline extends PureComponent<Props, State> {
                   marked={id === flash}
                   arrival={id === fresh}
                   before={sameRun(a, head)}
-                  after={sameRun(head, b)}
                   dates={this.props.dates}
                   date={group}
                 />

@@ -350,3 +350,49 @@ test("leaving Journal cancels a pending place and ignores a late position", asyn
   await expect(input(app)).toHaveValue("Before the walk");
   await expect(button(app, "Remove attachment")).not.toBeVisible();
 });
+
+test("playback sweeps a stable waveform and freezes at the paused position", async ({ app }) => {
+  await journal(app);
+  await sound(app);
+  await held(app);
+  await app.mouse.up();
+  await button(app, "Send message").click();
+  const row = rows(app).first();
+  const slider = row.getByRole("slider");
+  await expect(slider).toBeEnabled();
+  const audio = row.locator("audio");
+  await audio.evaluate((el: HTMLAudioElement) => {
+    el.playbackRate = 0.5;
+  });
+  // Check layout width independently of the send animation scaling the entire row.
+  const width = () => slider.evaluate((el) => getComputedStyle(el).width);
+  const before = await width();
+  await button(app, "Play recording").click();
+  await expect
+    .poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime))
+    .toBeGreaterThan(0);
+  expect(await width()).toBe(before);
+  const samples = await slider.evaluate(async (input) => {
+    const wave = input.previousElementSibling!;
+    const frames = [];
+    for (let i = 0; i < 16; i++) {
+      await new Promise(requestAnimationFrame);
+      frames.push(parseFloat(getComputedStyle(wave).maskPosition));
+    }
+    return frames;
+  });
+  expect(new Set(samples).size).toBeGreaterThan(3);
+  expect(samples).toEqual([...samples].sort((a, b) => b - a));
+  await button(app, "Pause recording").click();
+  await expect(button(app, "Play recording")).toBeVisible();
+  expect(await width()).toBe(before);
+  const position = () =>
+    slider.evaluate((input) =>
+      parseFloat(getComputedStyle(input.previousElementSibling!).maskPosition),
+    );
+  const paused = await position();
+  expect(paused).toBeGreaterThan(0);
+  expect(paused).toBeLessThan(100);
+  await app.evaluate(() => new Promise(requestAnimationFrame));
+  expect(await position()).toBeCloseTo(paused, 1);
+});
