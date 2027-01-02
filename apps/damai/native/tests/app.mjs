@@ -152,7 +152,7 @@ await test("packaged workspace imports across native batches and exports the sam
       assert.deepEqual(await page.evaluate(() => window.provider.calls), []);
       assert.equal(
         await page.evaluate(() => window.provider.keys["view.commands"]),
-        first ? "Mod+k" : "Mod+p",
+        first ? "Mod+p" : "Mod+o",
       );
       await invoke("view.shortcuts");
       const filter = page.getByLabel("Filter shortcuts");
@@ -162,18 +162,18 @@ await test("packaged workspace imports across native batches and exports the sam
       if (first) {
         // The recorder must get the chord before Quick open can handle it.
         // The updated chord must also survive a reload.
-        await shortcut("Mod+p");
+        await shortcut("Mod+o");
         await page.getByRole("button", { name: "Reassign" }).click();
-        await page.waitForFunction(() => window.provider.keys["view.commands"] === "Mod+p");
+        await page.waitForFunction(() => window.provider.keys["view.commands"] === "Mod+o");
       } else {
         await page.keyboard.press("Backspace");
         await page.waitForFunction(() => !window.provider.keys["view.commands"]);
       }
       assert.equal(await page.evaluate(() => "view.quickOpen" in window.provider.keys), false);
       await page.getByRole("button", { name: "Close settings" }).click();
-      await shortcut("Mod+k");
-      assert.equal(await page.getByRole("dialog").count(), 0);
       await shortcut("Mod+p");
+      assert.equal(await page.getByRole("dialog").count(), 0);
+      await shortcut("Mod+o");
       if (!first) {
         assert.equal(await page.getByRole("dialog").count(), 0);
         await invoke("view.commands");

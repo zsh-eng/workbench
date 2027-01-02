@@ -10,7 +10,13 @@ test("Mac split shortcuts dispatch before the editor and keep the backslash alte
   });
   await page.goto("/");
   await editor(page).focus();
-  await page.keyboard.press("Meta+k");
+  await page.keyboard.press("Meta+o");
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Quick open", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await editor(page).focus();
+  await page.keyboard.press("Meta+p");
   await field(page).fill("Split right");
   await expect(page.getByRole("option").first().locator("kbd")).toHaveText("⌘D");
   await page.keyboard.press("Escape");
@@ -46,11 +52,16 @@ test("Mac split shortcuts dispatch before the editor and keep the backslash alte
   await expect(panes(page)).toHaveCount(4);
   await page.keyboard.press("Meta+Shift+Backslash");
   await expect(panes(page)).toHaveCount(5);
+  for (const remaining of [4, 3, 2, 1, 1]) {
+    await page.keyboard.press("Meta+Alt+x");
+    await expect(panes(page)).toHaveCount(remaining);
+  }
+  await expect(focus(page)).toHaveAttribute("aria-label", /silence.md$/);
 });
 
 test("an image pane takes keyboard focus away from selected note text", async ({ app }) => {
   await addNote(app, "West", "North");
-  await key(app, "Mod+p");
+  await key(app, "Mod+o");
   await field(app).fill("Soundings.svg");
   await key(app, "Mod+Enter");
   await expect(focus(app)).toHaveAttribute("aria-label", "Media/Soundings.svg");
@@ -97,4 +108,25 @@ test("each pane move hands off typing before the next animation frame", async ({
   await app.keyboard.insertText("Reading");
   await expect(panes(app).first().locator(".cm-content")).toHaveText("West point");
   await expect(panes(app).last().locator(".cm-content")).toHaveText("Reading");
+});
+
+test("Journal keeps its draft across command and file palettes until a file is chosen", async ({
+  app,
+}) => {
+  await key(app, "Mod+Shift+j");
+  const draft = app.getByRole("textbox", { name: "Journal message" });
+  await draft.fill("On the way");
+  await key(app, "Mod+p");
+  await expect(app.getByPlaceholder("Type a command…")).toBeFocused();
+  await field(app).fill("Save changes");
+  await expect(app.getByRole("option").filter({ hasText: "Save changes" })).toHaveCount(0);
+  await key(app, "Escape");
+  await expect(draft).toHaveValue("On the way");
+  await key(app, "Mod+o");
+  await field(app).fill("Weather log");
+  await key(app, "Enter");
+  await expect(focus(app)).toHaveAttribute("aria-label", /Weather log.md$/);
+  await expect(editor(app)).toBeVisible();
+  await key(app, "Mod+Shift+j");
+  await expect(draft).toHaveValue("On the way");
 });

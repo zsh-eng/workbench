@@ -257,7 +257,7 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
         // handlers. A finished page load alone does not guarantee that.
         browser.onBindings = { [weak self] bindings in
             guard let self, !bindings.isEmpty else { return }
-            check(bindings.contains { $0.id == "view.commands" && $0.chord == "Mod+k" }, "missing Commands key")
+            check(bindings.contains { $0.id == "view.commands" && $0.chord == "Mod+p" }, "missing Commands key")
             check(bindings.contains { $0.id == "vault.import" && $0.shift && $0.key == "o" }, "shifted key")
             check(bindings.contains { $0.id == "view.outline" && $0.option && $0.key == "o" }, "option key")
             check(bindings.filter { $0.chord == "Mod+b" }.map(\.id) == ["view.sidebar"], "primary sidebar key")
@@ -341,7 +341,7 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
             case .success(let payload):
                 print("Native round trip", payload)
                 self.browser.command("check.command")
-                self.browser.shortcut("Mod+k")
+                self.browser.shortcut("Mod+p")
                 self.browser.web.evaluateJavaScript("[window.receivedCommand, window.receivedKey]") { value, _ in
                     self.check(value as? [String] == ["check.command", "k"], "menu or keyboard command")
                     self.browser.web.takeSnapshot(with: nil) { image, error in

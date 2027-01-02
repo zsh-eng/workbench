@@ -166,7 +166,7 @@ test("vault menu, keyboard selection, Quick open and live edits share one local 
   await expect(editor(app)).toBeFocused();
   await key(app, "Mod+Shift+f");
   await expect(search.getByRole("option", { selected: true })).toHaveAttribute("title", target);
-  await key(app, "Mod+p");
+  await key(app, "Mod+o");
   const quick = app.getByRole("dialog").getByRole("combobox");
   await quick.fill("Field recordings");
   await confirmCandidate(quick);

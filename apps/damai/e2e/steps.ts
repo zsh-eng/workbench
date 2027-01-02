@@ -19,14 +19,14 @@ export const key = (p: Page, chord: string) =>
 export const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
 export const field = (p: Page) => p.getByRole("combobox");
 export async function run(p: Page, name: string) {
-  await key(p, "Mod+k");
+  await key(p, "Mod+p");
   await field(p).fill(name);
   const row = p.getByRole("option").first();
   await expect(row).toContainText(name);
   await key(p, "Enter");
 }
 export async function open(p: Page, name: string, beside = false) {
-  await key(p, "Mod+p");
+  await key(p, "Mod+o");
   await field(p).fill(name);
   // Deliberately press through before worker results are necessarily ready.
   await key(p, beside ? "Mod+Enter" : "Enter");

@@ -68,9 +68,11 @@ export default defineConfig({
               name: "editor",
               // lang-markdown imports HTML, which imports JS and CSS. Keep
               // those grammars lazy even though the editor itself is eager.
+              // Keep CodeMirror's DOM and key helpers here too. If they land
+              // alongside Vim setup, the editor imports its own initializer.
               includeDependenciesRecursively: false,
               tags: ["$initial"],
-              test: /node_modules[\\/](?:@codemirror|@lezer|@replit)[\\/]/,
+              test: /node_modules[\\/](?:@codemirror|@lezer|@replit|crelt|w3c-keyname)[\\/]/,
             },
             {
               name: "framework",

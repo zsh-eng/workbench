@@ -1,3 +1,5 @@
+import { EditorView } from "@codemirror/view";
+import { toggleTask } from "../editor/blocks";
 import { formatEditor } from "../editor/format";
 import { composingKey } from "../design/platform";
 import { getCM } from "@workbench/markdown-editor";
@@ -92,9 +94,23 @@ export class Controller extends Files {
       const entry = this.commandEntry(cmd, target);
       if (cmd.needs && (!entry || entry.deleted || (cmd.needs === "note" && entry.kind !== "note")))
         return [];
+      if (
+        this.w.state.journal &&
+        (cmd.needs ||
+          cmd.id.startsWith("editor.") ||
+          cmd.id.startsWith("pane.") ||
+          cmd.id.startsWith("tab.") ||
+          cmd.id.startsWith("focus.") ||
+          cmd.id.startsWith("history."))
+      )
+        return [];
+      if (cmd.id === "pane.remove" && this.w.state.layout.root.type === "pane") return [];
       if (cmd.id === "note.attach" && (entry?.id !== this.w.active || this.settings.reading))
         return [];
-      if (cmd.id.startsWith("editor.format") && (this.settings.reading || this.w.state.mobile))
+      if (
+        (cmd.id === "editor.task" || cmd.id.startsWith("editor.format")) &&
+        (this.settings.reading || this.w.state.mobile)
+      )
         return [];
       return [this.show(cmd.id, entry)];
     });
@@ -184,12 +200,15 @@ export class Controller extends Files {
   private keydown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || composingKey(e)) return;
     const { state: s } = this.w;
-    if (s.journal) {
+    if (s.journal && !s.layer) {
       if (e.ctrlKey || e.metaKey) {
         const id = matchChord(s.settings, chordOf(e));
         if (
-          id === "view.journal" ||
-          (id === "view.sidebar" && !s.mobile && !document.querySelector("dialog[open]"))
+          id &&
+          (id === "view.journal" ||
+            (["view.sidebar", "view.commands", "view.quickOpen", "editor.task"].includes(id) &&
+              !s.mobile &&
+              !document.querySelector("dialog[open]")))
         ) {
           e.preventDefault();
           if (!e.repeat) this.run(id);
@@ -291,7 +310,7 @@ export class Controller extends Files {
     )
       return;
     if (
-      id.startsWith("editor.format") &&
+      (id === "editor.task" || id.startsWith("editor.format")) &&
       (!editor || !this.view || this.view.state.readOnly || s.mobile)
     )
       return;
@@ -355,6 +374,16 @@ export class Controller extends Files {
       });
       if (!next) this.resumeVim();
       return;
+    }
+    if (s.journal && !s.mobile && id === "editor.task") {
+      const target = document.activeElement?.closest<HTMLElement>(".cm-content");
+      const view = target && EditorView.findFromDOM(target);
+      if (view) toggleTask(view);
+      return;
+    }
+    if (s.journal && !s.mobile && (id === "view.commands" || id === "view.quickOpen")) {
+      if (!s.layer && document.querySelector("dialog[open]")) return;
+      return this.pick(id === "view.commands" ? "commands" : "open");
     }
     if (s.journal && (s.mobile || id !== "view.sidebar")) {
       if (["view.search", "view.quickOpen", "editor.find"].includes(id))
@@ -498,7 +527,8 @@ export class Controller extends Files {
       case "pane.close":
         return this.closeTab();
       case "pane.remove":
-        return this.closePane();
+        if (s.layout.root.type === "split") return this.closePane();
+        return;
       case "pane.balance": {
         let layout = s.layout;
         const balance = (tree: Layout["root"]) => {
@@ -532,11 +562,13 @@ export class Controller extends Files {
         return toSettings("vault");
       case "file.open":
         return this.choose();
+      case "editor.task":
       case "editor.formatCode":
       case "editor.formatNote": {
         const view = this.view;
         if (!view || s.mobile || settings.reading || entry?.id !== w.active) return;
         if (!view.hasFocus) this.bring(s.layout);
+        if (id === "editor.task") return toggleTask(view);
         return formatEditor(view, id === "editor.formatCode");
       }
       case "editor.save":

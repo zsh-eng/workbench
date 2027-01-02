@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { button, editor, key, run, test } from "./steps";
 import {
+  parkDocument,
   attach,
   doc,
   editing,
@@ -53,7 +54,7 @@ for (const kind of ["message", "edit", "document"] as const) {
       await expect(input(peer)).toHaveValue("Their draft");
     } else {
       if (kind === "edit") await key(peer, "Escape");
-      else await button(peer, "Back to Journal").click();
+      else await parkDocument(peer);
       await expect(field(peer)).not.toBeVisible();
     }
     await field(app).fill("Keep this draft");
@@ -81,14 +82,14 @@ for (const kind of ["message", "edit", "document"] as const) {
       await expect(input(app)).toHaveValue("Their draft");
       await track(app);
       await expect(editing(app)).toHaveValue("Parked edit");
-      await button(app, "New document").click();
+      await button(app, "Open Parked document").click();
       await expect(title(app)).toHaveValue("Parked document");
     }
     await peer.close();
   });
 }
 
-test("a vault switch keeps the message, edit and open document unsent", async ({ app }) => {
+test("a vault switch saves the document and keeps the message and edit unsent", async ({ app }) => {
   await journal(app);
   await send(app, "Original");
   await input(app).fill("New thought");
@@ -102,11 +103,11 @@ test("a vault switch keeps the message, edit and open document unsent", async ({
   await Promise.all([app.waitForURL("**/?vault=*"), switchVault(app)]);
   await journal(app);
   await expect(input(app)).toHaveValue("New thought");
-  await expect(rows(app)).toHaveCount(1);
-  await expect(rows(app)).toContainText("Original");
+  await expect(rows(app)).toHaveCount(2);
+  await expect(rows(app).first()).toContainText("Original");
   await track(app);
   await expect(editing(app)).toHaveValue("Revised thought");
-  await button(app, "New document").click();
+  await button(app, "Open Harbour").click();
   await expect(title(app)).toHaveValue("Harbour");
   await expect(doc(app)).toContainText("The last crossing.");
 });
@@ -205,7 +206,7 @@ test("writing during Retry Notes cancels that reload without losing the clip", a
   await expect(editor(app)).toBeVisible();
   await journal(app);
   await expect(button(app, "Play recording")).toBeEnabled();
-  await button(app, "New document").click();
+  await button(app, "Open Still writing").click();
   await expect(title(app)).toHaveValue("Still writing");
 });
 
@@ -223,10 +224,10 @@ test("a drop into a conflicting document cancels Retry Notes during audio stagin
   const peer = await context.newPage();
   await peer.goto("/");
   await journal(peer);
-  await button(peer, "New document").click();
+  await button(peer, "Open Original title").click();
   await expect(title(peer)).toHaveValue("Original title");
   await title(peer).fill("Their title");
-  await button(peer, "Back to Journal").click();
+  await parkDocument(peer);
   await expect(title(peer)).not.toBeVisible();
 
   // An external drop dispatches a CodeMirror transaction without a pointer
@@ -257,7 +258,7 @@ test("a drop into a conflicting document cancels Retry Notes during audio stagin
   await expect(button(peer, "Play recording")).toBeEnabled();
   await expect(doc(app)).toBeEditable();
   await expect(doc(app)).toContainText("The last crossing.");
-  await button(peer, "New document").click();
+  await button(peer, "Open Original title").click();
   await expect(title(peer)).toHaveValue("Their title");
   await peer.close();
 });

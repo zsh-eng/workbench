@@ -5,7 +5,7 @@ test("switching modes preserves the query, keyboard target and footer position",
   app,
 }) => {
   await app.emulateMedia({ reducedMotion: "reduce" });
-  await key(app, "Mod+p");
+  await key(app, "Mod+o");
   const palette = app.getByRole("dialog");
   const input = field(app);
   const selected = app.getByRole("option", { selected: true });
@@ -111,7 +111,7 @@ for (const replaced of [false, true]) {
     : "the text palette follows a moved passage as the index catches up";
   test(title, async ({ app }) => {
     await addNote(app, "Soundings", "brackish water");
-    await key(app, "Mod+p");
+    await key(app, "Mod+o");
     await key(app, "Tab");
     await field(app).fill("brackish");
     await expect(app.getByRole("option")).toHaveCount(1);
@@ -146,7 +146,7 @@ for (const replaced of [false, true]) {
     await key(app, "Mod+a");
     await app.keyboard.insertText(updated);
     await expect.poll(() => held.evaluate((job) => job.saving())).toBe(true);
-    await key(app, "Mod+p");
+    await key(app, "Mod+o");
     await key(app, "Tab");
     await field(app).fill("brackish");
     const target = app.getByRole("option");
@@ -222,7 +222,7 @@ for (const [before, count, direction, file] of [
   ["path:ideas/", 2, "ArrowUp", "Notes from the jetty"],
 ] as const) {
   test(`Quick open resolves ${direction} then Enter against the incoming rows`, async ({ app }) => {
-    await key(app, "Mod+p");
+    await key(app, "Mod+o");
     const input = field(app);
     const rows = app.getByRole("option");
     const list = app.getByRole("listbox", { name: "Results" });
@@ -300,7 +300,7 @@ for (const timing of ["before", "between", "after"] as const) {
     async ({ app }) => {
       const query = timing === "between" ? "path:coast/ -path:weather" : "path:field";
       const gate = await holdPublication(app, "Revision checkpoint", query);
-      await key(app, "Mod+p");
+      await key(app, "Mod+o");
       await field(app).fill(query);
       await expect.poll(() => gate.evaluate((job) => job.searching())).toBe(true);
       if (timing === "between") await key(app, "ArrowDown");

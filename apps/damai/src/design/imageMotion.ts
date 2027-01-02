@@ -1,7 +1,7 @@
 import { haptic } from "./haptics";
 
 type Point = { x: number; y: number };
-type View = Point & { scale: number };
+type View = Point & { scale: number; clip?: string };
 type Size = { width: number; height: number };
 const rest = { x: 0, y: 0, scale: 1 };
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -47,7 +47,7 @@ export function imageMotion({ root, image, shade, tools, source, origin, dismiss
     width: source.naturalWidth || origin.width,
     height: source.naturalHeight || origin.height,
   };
-  let view = rest,
+  let view: View = rest,
     box: Size,
     base: Size;
   let dragging = false,
@@ -74,15 +74,31 @@ export function imageMotion({ root, image, shade, tools, source, origin, dismiss
   }
   function fromSource(): View {
     const r = source.isConnected ? source.getBoundingClientRect() : origin;
-    return {
-      x: r.x + r.width / 2 - box.width / 2,
-      y: r.y + r.height / 2 - box.height / 2,
-      scale: Math.min(r.width / base.width, r.height / base.height),
-    };
+    const fit = getComputedStyle(source).objectFit === "cover" ? Math.max : Math.min;
+    const scale = fit(r.width / base.width, r.height / base.height);
+    const centerX = r.x + r.width / 2;
+    const centerY = r.y + r.height / 2;
+    const target: View = { x: centerX - box.width / 2, y: centerY - box.height / 2, scale };
+    if (!scale) return target;
+
+    // The top-layer image loses the scroller's clip. Match the visible
+    // pixels, including a Journal thumbnail's crop, at either end of the flight.
+    const port = source.closest(".cm-scroller, [data-stream]")?.getBoundingClientRect() ?? r;
+    const w = base.width * scale,
+      h = base.height * scale;
+    const top = Math.max(0, Math.max(port.top, r.top) - (centerY - h / 2));
+    const bottom = Math.max(0, centerY + h / 2 - Math.min(port.bottom, r.bottom));
+    const left = Math.max(0, Math.max(port.left, r.left) - (centerX - w / 2));
+    const right = Math.max(0, centerX + w / 2 - Math.min(port.right, r.right));
+    if (top + bottom >= h || left + right >= w) return { ...target, scale: 0 };
+    if (Math.max(top, bottom, left, right) > 0.5)
+      target.clip = `inset(${(100 * top) / h}% ${(100 * right) / w}% ${(100 * bottom) / h}% ${(100 * left) / w}%)`;
+    return target;
   }
   const transform = (v: View) =>
     "translate3d(" + v.x + "px," + v.y + "px,0) scale(" + v.scale + ")";
   function present(v: View, opacity = 1) {
+    if (view.clip !== v.clip) image.style.clipPath = v.clip ?? "";
     view = v;
     image.style.transform = transform(v);
     shade.style.opacity = String(opacity);
@@ -94,13 +110,15 @@ export function imageMotion({ root, image, shade, tools, source, origin, dismiss
   }
   function interrupt() {
     if (!motion && !dim && !bar) return;
-    const matrix = new DOMMatrixReadOnly(getComputedStyle(image).transform);
+    const style = getComputedStyle(image);
+    const matrix = new DOMMatrixReadOnly(style.transform);
+    const clip = closing && style.clipPath !== "none" ? style.clipPath : undefined;
     const alpha = Number(getComputedStyle(shade).opacity);
     motion?.cancel();
     dim?.cancel();
     bar?.cancel();
     motion = dim = bar = undefined;
-    present({ x: matrix.e, y: matrix.f, scale: matrix.a }, alpha);
+    present({ x: matrix.e, y: matrix.f, scale: matrix.a, clip }, alpha);
   }
   function animate(v: View, ms: number, end?: () => void) {
     interrupt();
@@ -114,8 +132,14 @@ export function imageMotion({ root, image, shade, tools, source, origin, dismiss
     }
     const options = { duration: ms, easing: "cubic-bezier(.19,.78,.22,1)" };
     dim = shade.animate([{ opacity }, { opacity: alpha }], options);
+    const frame = (value: View) => ({
+      transform: transform(value),
+      clipPath: value.clip ?? "inset(0%)",
+    });
     motion = image.animate(
-      [{ transform: transform(initial) }, { transform: transform(v) }],
+      initial.clip || v.clip
+        ? [frame(initial), frame(v)]
+        : [{ transform: transform(initial) }, { transform: transform(v) }],
       options,
     );
     if (closing || initial.scale < 1)
@@ -133,7 +157,7 @@ export function imageMotion({ root, image, shade, tools, source, origin, dismiss
     clearTimeout(toggle);
     tools.style.opacity = "0";
     const target = fromSource();
-    if (!target.scale || !source.isConnected || Math.abs(target.y) > box.height * 0.65) {
+    if (!target.scale || !source.isConnected) {
       interrupt();
       if (slow.matches) {
         end();
@@ -292,7 +316,8 @@ export function imageMotion({ root, image, shade, tools, source, origin, dismiss
     on,
   );
   layout();
-  present(fromSource(), 0);
+  const startView = fromSource();
+  present(startView.scale ? startView : rest, 0);
   animate(rest, 245);
   const observer = new ResizeObserver(() => {
     if (root.clientWidth === box.width && root.clientHeight === box.height) return;

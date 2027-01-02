@@ -709,3 +709,29 @@ it("reads a dense calendar day across equal timestamps and the epoch boundary", 
   expect(list.get(west)).toEqual({ count: 310, message: id(1) });
   expect(list.get(0)).toEqual({ count: 1, message: id(312) });
 });
+
+it("a document checkpoint atomically rejects a draft claimed in another tab", async () => {
+  const store = await db();
+  const draft: Draft = {
+    id: "document:new",
+    title: "Local",
+    text: "First",
+    token: "one",
+    updatedAt: 1,
+  };
+  await store.saveDraft(draft);
+  const file = await packMarkdown(draft.text);
+  const peer = { ...draft, token: "two", text: "Other window" };
+  await store.saveDraft(peer, { token: draft.token });
+  const body = { kind: "document" as const, title: "Local", file: file.ref, text: "First" };
+  await expect(store.send(body, { files: [file], draft, requireDraft: true })).rejects.toThrow(
+    /another window/,
+  );
+  expect(await store.count()).toBe(0);
+  expect(await store.unsent()).toBe(0);
+  expect(await store.object(file.ref)).toBeUndefined();
+  expect(await store.draft(draft.id)).toEqual(peer);
+  const saved = await store.send(body, { files: [file], draft });
+  expect(await store.markdown(saved)).toBe("First");
+  expect(await store.draft(draft.id)).toEqual(peer);
+});

@@ -193,7 +193,7 @@ final class MacApp: NSObject, NSApplicationDelegate {
         let view = menu("View", commands: [
             ("Quick Open", "view.quickOpen"), ("Commands", "view.commands"), ("Search Vault", "view.search"),
             ("Toggle Primary Sidebar", "view.sidebar"), ("Toggle Secondary Sidebar", "view.inspector"),
-            ("Split Right", "pane.right"), ("Split Down", "pane.down"),
+            ("Split Right", "pane.right"), ("Split Down", "pane.down"), ("Close Pane", "pane.remove"),
         ])
         view.addItem(.separator())
         for (title, key, step) in [("Actual Size", "0", 0), ("Zoom In", "=", 1), ("Zoom Out", "-", -1)] {

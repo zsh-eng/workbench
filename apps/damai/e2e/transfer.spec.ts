@@ -21,7 +21,7 @@ test("a pending import stays in its vault and a cancelled batch retains only com
       },
     };
   });
-  await key(app, "Mod+o");
+  await run(app, "Open files");
   await expect(app.getByText("Importing 1", { exact: true })).toBeVisible();
   await run(app, "New vault");
   await app.getByRole("textbox", { name: "New vault" }).fill("Other");

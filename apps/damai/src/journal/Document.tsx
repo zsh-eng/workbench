@@ -10,7 +10,7 @@ import { saveAs } from "../vault/transfer";
 import { Icon } from "./controls";
 import { DraftWriter, documentKey, journalSource, resumeDraft } from "./drafts";
 import type { JournalEvent } from "./model";
-import { type Journal, packMarkdown } from "./store";
+import { DraftChanged, type Journal, packMarkdown } from "./store";
 import { describe, summaryText, revisionTime } from "./stream";
 
 const s = stylex.create({
@@ -109,9 +109,9 @@ type Props = {
   sent: (event: JournalEvent) => void;
   history: (id: string) => void;
 };
-type State = { ready: boolean; title: string; busy: boolean; warning?: string; dirty: boolean };
+type State = { ready: boolean; title: string; manual: boolean; warning?: string; dirty: boolean };
 export class DocumentView extends PureComponent<Props, State> {
-  state: State = { ready: false, title: "", dirty: false, busy: false };
+  state: State = { ready: false, title: "", dirty: false, manual: false };
   private holder = createRef<HTMLDivElement>();
   private field = createRef<HTMLInputElement>();
   private editor?: ReturnType<typeof journalWriter>;
@@ -127,8 +127,15 @@ export class DocumentView extends PureComponent<Props, State> {
   private source = journalSource("");
   private name = "";
   private base?: JournalEvent;
-  private pending = false;
-  private committed = false;
+  private checkpoint = 0;
+  private saving?: Promise<boolean>;
+  private created?: JournalEvent;
+  private publishing = false;
+  private lostDraft = false;
+  private deferred?: { text: string; title: string };
+  private get automatic() {
+    return !this.props.mobile && !this.state.manual;
+  }
   componentDidMount() {
     this.live = true;
     document.addEventListener("visibilitychange", this.store);
@@ -149,6 +156,7 @@ export class DocumentView extends PureComponent<Props, State> {
   }
   componentWillUnmount() {
     this.live = false;
+    clearTimeout(this.checkpoint);
     this.open++;
     this.store();
     this.editor?.destroy();
@@ -157,12 +165,19 @@ export class DocumentView extends PureComponent<Props, State> {
     window.removeEventListener("damai:journal-back", this.back);
   }
   private error = (e: unknown) => {
-    if (this.live) this.setState({ warning: describe(e), busy: false });
+    if (!this.live) return;
+    clearTimeout(this.checkpoint);
+    if (e instanceof DraftChanged) this.lostDraft = true;
+    const warning =
+      e instanceof DraftChanged
+        ? "This draft changed in another window. Save your version to keep both."
+        : describe(e);
+    this.setState({ warning, manual: true });
   };
   private format(block: boolean) {
-    if (!this.editor || this.pending || this.committed || this.props.mobile) return;
+    if (!this.editor || this.props.mobile) return;
     void formatEditor(this.editor.view, block).catch((e) => {
-      if (this.live && !this.pending) this.setState({ warning: describe(e) });
+      if (this.live) this.setState({ warning: describe(e) });
     });
   }
   private start = async () => {
@@ -197,6 +212,9 @@ export class DocumentView extends PureComponent<Props, State> {
     this.setState(
       {
         ready: true,
+        // Never publish a recovered draft or resolve concurrent versions
+        // merely because the author opened the editor to look at them.
+        manual: !!restoring || !!writer?.parents,
         title,
         warning,
         dirty: title !== existing || content !== text || !!writer?.parents,
@@ -216,7 +234,7 @@ export class DocumentView extends PureComponent<Props, State> {
             if (action === "formatcode" || action === "formatnote")
               return this.format(action === "formatcode");
             if (action === "quit") void this.close();
-            else void this.save(action === "wq");
+            else void this.write(action === "wq");
           },
         );
         if (!readOnly && !mobile) {
@@ -227,126 +245,153 @@ export class DocumentView extends PureComponent<Props, State> {
     );
   };
   private edited = () => {
-    if (this.committed || this.pending) return;
+    if (!this.writer) return;
     this.edits++;
-    if (!this.state.dirty) this.setState({ dirty: true });
+    // Resizing a window must never publish a draft written under Send.
+    if (this.props.mobile && !this.state.manual) this.setState({ dirty: true, manual: true });
+    else if (!this.state.dirty) this.setState({ dirty: true });
     clearTimeout(this.timer);
     this.timer = window.setTimeout(this.store, 145);
+    clearTimeout(this.checkpoint);
+    // Drafts are cheap. A revision includes all the Markdown and enters
+    // the sync outbox, so group pauses after the first creation.
+    if (this.automatic)
+      this.checkpoint = window.setTimeout(() => void this.save(), this.base ? 15000 : 1200);
   };
   private store = () => {
     clearTimeout(this.timer);
     this.timer = 0;
     const ed = this.editor?.view;
-    if (!ed || !this.writer || this.committed || this.pending) return;
-    if (!this.state.dirty && !this.writer.current) return;
-    const text = this.source(ed.state.doc.toString()),
-      title = this.field.current?.value ?? this.state.title;
-    if (!this.writer.parents && this.name === title && text === this.initial) {
-      // Undo to the original removes this draft, otherwise a subsequent
-      // peer edit would appear to have vanished on the next open.
-      void this.writer.discard().catch(this.error);
+    if (!ed || !this.writer || (!this.edits && !this.writer.current)) return;
+    const value = {
+      text: this.source(ed.state.doc.toString()),
+      title: this.field.current?.value ?? this.state.title,
+    };
+    // A committed root changes the draft key from "new" to its message ID.
+    // Keep typing active while the transaction owns the old key.
+    if (this.publishing) this.deferred = value;
+    else this.persist(value);
+  };
+  private persist({ text, title }: { text: string; title: string }) {
+    const writer = this.writer!;
+    if (
+      (!writer.parents && this.name === title && text === this.initial) ||
+      (!this.base && !title.trim() && !text.trim())
+    ) {
+      // Undo to the original must not mask a newer revision on reopen.
+      if (writer.current) void writer.discard().catch(this.error);
       return;
     }
-    void this.writer.write(text, title, this.base?.id).catch(this.error);
-  };
+    void writer.write(text, title, this.base?.id).catch(this.error);
+  }
   private back = (e: Event) => {
     if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
     e.preventDefault();
     void this.close();
   };
-  private close = () => this.leaveTo(this.props.close);
+  private finish = () => {
+    if (this.created) this.props.sent(this.created);
+    else this.props.close();
+  };
+  private close = () => this.leaveTo(this.finish);
   async leaveTo(next?: () => void) {
-    if (this.pending) return false;
+    const version = this.edits;
+    const saved = await this.save();
+    if (!saved || !this.live || version !== this.edits) return false;
+    next?.();
+    return true;
+  }
+  private async write(leave: boolean) {
+    if ((await this.save(true)) && leave && this.live) this.finish();
+  }
+  private async save(explicit = false): Promise<boolean> {
+    clearTimeout(this.checkpoint);
+    const version = this.edits;
+    // Navigation joins an outstanding checkpoint. If the author typed
+    // since it started, flush the newer snapshot before leaving.
+    while (this.saving) {
+      if (!(await this.saving) || !this.live || this.edits !== version) return false;
+    }
     this.store();
     const writer = this.writer;
-    const draft = writer?.current;
-    try {
-      await writer?.flush();
-      // A later keystroke or in-place save wins over navigation while the
-      // IndexedDB write is in flight. Keep the editor on screen on failure.
-      if (
-        this.live &&
-        !this.pending &&
-        this.writer === writer &&
-        writer?.current === draft &&
-        !this.timer
-      ) {
-        next?.();
-        return true;
-      }
-    } catch (e) {
-      this.error(e);
-    }
-    return false;
+    if (!writer) return true;
+    const task = this.commit(writer, version, explicit).catch((error) => {
+      this.error(error);
+      return false;
+    });
+    this.saving = task;
+    const ok = await task;
+    this.saving = undefined;
+    return ok && this.live && version === this.edits;
   }
-  private save = async (leave = true) => {
-    const view = this.editor?.view,
-      writer = this.writer;
-    if (!view || !writer || this.pending) return;
-    const title = this.state.title.trim(),
-      text = this.source(view.state.doc.toString());
-    if (!title) {
-      this.field.current?.focus();
-      return;
+  private async commit(writer: DraftWriter, version: number, explicit: boolean) {
+    // Saving a selected conflict version is itself a resolution, even if
+    // the author kept that version byte for byte. Merely viewing it isn't.
+    if (explicit && writer.parents && !writer.current && this.editor)
+      this.persist({
+        text: this.source(this.editor.view.state.doc.toString()),
+        title: this.state.title,
+      });
+    const snapshot = writer.current;
+    if (!explicit || !snapshot) await writer.flush();
+    if (this.edits !== version) return true;
+    if (!snapshot) {
+      if (this.live && this.state.dirty) this.setState({ dirty: false });
+      return true;
     }
-    if (!text.trim()) {
-      view.focus();
-      return;
+    // A competing tab can take ownership even after flush succeeded.
+    // Keep this window open until its version is explicitly saved.
+    if (!explicit && this.lostDraft) return false;
+    if (!explicit && !this.automatic) return true;
+    const text = snapshot.text,
+      title = snapshot.title ?? "";
+    if (this.props.mobile && (!title.trim() || !text.trim())) {
+      if (!title.trim()) this.field.current?.focus();
+      else this.editor?.view.focus();
+      return false;
     }
-    if (!writer.parents && this.name === title && text === this.initial) {
-      clearTimeout(this.timer);
-      this.pending = true;
-      this.setState({ busy: true });
-      try {
-        await writer.discard();
-        if (!this.live) return;
-        if (leave) {
-          this.committed = true;
-          this.props.close();
-        } else {
-          this.pending = false;
-          this.setState({ busy: false, dirty: false, title, warning: undefined });
-        }
-      } catch (e) {
-        this.pending = false;
-        this.error(e);
-      }
-      return;
-    }
-    this.store();
-    this.pending = true;
-    view.contentDOM.blur();
-    this.setState({ busy: true, warning: undefined });
+    const packed = await packMarkdown(text);
+    if (this.edits !== version || !this.live) return true;
+    this.publishing = true;
     try {
-      const packed = await packMarkdown(text);
       const submission = await writer.sending();
       const saved = await this.props.db.send(
-        { kind: "document", file: packed.ref, title, text: summaryText(text) },
+        {
+          kind: "document",
+          file: packed.ref,
+          title: title.trim() || "Untitled",
+          text: summaryText(text),
+        },
         {
           files: [packed],
           parents: writer.parents ?? (this.base ? [this.base] : []),
           draft: submission.draft,
+          requireDraft: !explicit,
         },
       );
       submission.committed();
-      if (!this.live) return;
-      if (leave) {
-        this.committed = true;
-        this.props.sent(saved);
-      } else {
-        this.pending = false;
-        this.initial = text;
-        this.source = journalSource(text);
-        this.name = title;
-        this.base = saved;
-        this.writer = new DraftWriter(this.props.db, documentKey(saved), undefined, saved);
-        this.setState({ busy: false, dirty: false, title }, () => view.focus());
+      this.lostDraft = false;
+      if (!this.base) this.created = saved;
+      this.initial = text;
+      this.source = journalSource(text);
+      this.name = title;
+      this.base = saved;
+      this.writer = new DraftWriter(this.props.db, documentKey(saved), undefined, saved);
+      if (this.live)
+        this.setState({
+          manual: this.edits !== version && this.state.manual,
+          dirty: this.edits !== version,
+          warning: undefined,
+        });
+      return true;
+    } finally {
+      this.publishing = false;
+      if (this.deferred) {
+        this.persist(this.deferred);
+        this.deferred = undefined;
       }
-    } catch (e) {
-      this.pending = false;
-      this.error(e);
     }
-  };
+  }
   private download = () => {
     if (!this.editor) return;
     const name = (this.state.title.trim() || "Document")
@@ -362,7 +407,7 @@ export class DocumentView extends PureComponent<Props, State> {
       target: { row, readOnly },
       history,
     } = this.props;
-    const { dirty, busy, ready, title, warning } = this.state;
+    const { dirty, ready, title, warning } = this.state;
     const current = this.base ?? row;
     return (
       <section
@@ -386,7 +431,7 @@ export class DocumentView extends PureComponent<Props, State> {
           }
           if ((e.metaKey || e.ctrlKey) && ["Enter", "s"].includes(e.key)) {
             e.preventDefault();
-            if (!readOnly) void this.save(e.key === "Enter");
+            if (!readOnly) void this.write(e.key === "Enter");
           }
           if (
             e.key === "Escape" &&
@@ -420,13 +465,13 @@ export class DocumentView extends PureComponent<Props, State> {
               />
             )}
             {ready && <Icon glyph={Download} label="Export Markdown" onClick={this.download} />}
-            {!readOnly && (
+            {!readOnly && !this.automatic && (
               <button
                 {...stylex.props(s.save)}
-                disabled={!title.trim() || !ready || busy || !dirty}
-                onClick={() => void this.save()}
+                disabled={(this.props.mobile && !title.trim()) || !ready || !dirty}
+                onClick={() => void this.write(true)}
               >
-                {current ? "Save" : "Send"}
+                {current || !this.props.mobile ? "Save" : "Send"}
               </button>
             )}
             {this.props.navigation && (
@@ -459,7 +504,7 @@ export class DocumentView extends PureComponent<Props, State> {
                   placeholder="Untitled"
                   value={title}
                   maxLength={256}
-                  readOnly={readOnly || busy}
+                  readOnly={readOnly}
                   onChange={(e) => {
                     this.setState({ title: e.currentTarget.value });
                     this.edited();
@@ -476,7 +521,7 @@ export class DocumentView extends PureComponent<Props, State> {
             )}
           </div>
         </div>
-        <div {...stylex.props(s.scroll)} inert={busy} ref={this.holder} />
+        <div {...stylex.props(s.scroll)} ref={this.holder} />
       </section>
     );
   }

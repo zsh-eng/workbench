@@ -72,7 +72,7 @@ test("saving another pane preserves playback until the embedded file changes", a
   await playing.dispose();
   await run(app, "Move to Trash");
   await expect(audio).toHaveJSProperty("duration", 20);
-  await key(app, "Mod+p");
+  await key(app, "Mod+o");
   await field(app).fill("clip.wav");
   await key(app, "Enter");
   await expect(focus(app)).toHaveAttribute("aria-label", "Recordings/clip.wav");
