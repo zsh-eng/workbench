@@ -346,6 +346,26 @@ test("a right-clicked book menu stays open when the pointer crosses and leaves i
   await expect(book).toBeVisible();
 });
 
+test("a preview hinges under a stationary pointer when opened with Space", async ({
+  page,
+  localBook: _book,
+}) => {
+  const link = page.getByRole("link", { name: /^Open Alice/ }).first();
+  await link.focus();
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.move(width / 2, height / 2);
+  await page.keyboard.press("Space");
+  const hinge = page.locator('[data-jacket="hinge"]');
+  await expect(hinge).toBeVisible();
+  await expect
+    .poll(() =>
+      hinge.evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue("--opening"))),
+    )
+    .toBeLessThan(-10);
+  await page.mouse.move(5, 5);
+  await expect(hinge).not.toHaveAttribute("data-tilting", "");
+});
+
 test("a cover lifts from its margin, previews from the menu or Space, and respects reduced motion", async ({
   page,
   localBook: _book,

@@ -11,11 +11,10 @@ import {
 const STAGGER_MS = 22;
 const GLANCE_MS = 88;
 
-function jacket(element: HTMLElement) {
+function jacket(element: HTMLElement, rect: DOMRect) {
   const mode: CoverMode = element.dataset.jacket === "hinge" ? "hinge" : "quiet";
   const face = element.firstElementChild as HTMLElement;
   const state = createCoverMotion();
-  const rect = element.getBoundingClientRect();
   return {
     element,
     face,
@@ -78,6 +77,11 @@ export function installCoverHover(root: HTMLElement | null) {
     ? root.querySelector<HTMLElement>("[data-jacket]")
     : null;
 
+  // The popup can appear under a stationary mouse. Hit-test the landing
+  // slot throughout the flight, even while the jacket is still on its way.
+  const slot = preview?.closest(".cover-slot");
+  const bounds = (element: HTMLElement) => (slot ?? element).getBoundingClientRect();
+
   function stop() {
     cancelAnimationFrame(frame);
     frame = 0;
@@ -93,7 +97,7 @@ export function installCoverHover(root: HTMLElement | null) {
     if (scrolled && pointer && !held) {
       scrolled = false;
       const from = document.elementFromPoint(pointer.x, pointer.y);
-      if (active) active.rect = active.element.getBoundingClientRect();
+      if (active) active.rect = bounds(active.element);
       aim(from && surface.contains(from) ? from : null, pointer, time, false);
     }
     let again = false;
@@ -136,10 +140,10 @@ export function installCoverHover(root: HTMLElement | null) {
   function select(element: HTMLElement, point: Point, time: number) {
     let book = moving.get(element);
     if (!book) {
-      book = jacket(element);
+      book = jacket(element, bounds(element));
       moving.set(element, book);
     } else if (book !== active || book.mode === "hinge") {
-      book.rect = element.getBoundingClientRect();
+      book.rect = bounds(element);
     }
     // Reversing direction can reach a book while it is still settling.
     // Renew its lift without resetting the pose or accumulating a backlog.
@@ -164,7 +168,7 @@ export function installCoverHover(root: HTMLElement | null) {
     let next = hit(from);
     if (preview && !next && from && !from.closest("button,a")) {
       if (
-        insideCover(preview.getBoundingClientRect(), point, 6) ||
+        insideCover(bounds(preview), point, 6) ||
         (active && insideCover(active.face.getBoundingClientRect(), point, 8))
       )
         next = preview;
@@ -249,6 +253,7 @@ export function installCoverHover(root: HTMLElement | null) {
 
   const abort = new AbortController();
   const { signal } = abort;
+  if (slot) root.addEventListener("pointerenter", move, { passive: true, signal });
   root.addEventListener("pointermove", move, { passive: true, signal });
   root.addEventListener(
     "pointerleave",
