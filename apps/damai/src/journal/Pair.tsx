@@ -203,7 +203,6 @@ const s = stylex.create({
     color: t.ink,
     caretColor: t.accent,
     marginTop: 5,
-    ":focus": { boxShadow: "0 0 0 1px var(--ring)" },
     "@media (pointer:coarse)": { fontSize: 16 },
   },
   row: { display: "flex", gap: 8, alignItems: "center", justifyContent: "flex-end", marginTop: 3 },

@@ -31,7 +31,6 @@ const s = stylex.create({
     borderRadius: d.m,
     backgroundColor: t.canvas,
     boxShadow: "inset 0 0 0 1px var(--border)",
-    ":focus-within": { boxShadow: "inset 0 0 0 1.5px var(--ring)" },
     paddingInlineEnd: 3,
   },
   input: {
