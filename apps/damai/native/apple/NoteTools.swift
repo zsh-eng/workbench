@@ -64,7 +64,6 @@ final class NoteNamePage: UIViewController, UITextFieldDelegate {
     private let field = UITextField()
     private let hint = UILabel()
     private let detail: String
-    var allowsFolders = false
     private let surface: WritingSurface?
     private var dirty = false
     private var saving = false
@@ -188,11 +187,7 @@ final class NoteNamePage: UIViewController, UITextFieldDelegate {
                     }
                     dirty = false
                     let name = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    if allowsFolders && (name.isEmpty || name.contains("\\") ||
-                        name.components(separatedBy: "/").contains(where: { $0.isEmpty || $0.hasPrefix(".") })) {
-                        throw NativeVault.Problem("Enter a visible folder path, such as Research/Design.")
-                    }
-                    if (!allowsFolders && name.contains("/")) || (name.isEmpty && surface == nil) {
+                    if name.contains("/") || (name.isEmpty && surface == nil) {
                         throw NativeVault.Problem("Choose a name without a slash.")
                     }
                     try await commit?(name, surface?.textView.textStorage.string)
@@ -352,6 +347,7 @@ struct NoteResult: Sendable {
     var titleMatch: String?
     var excerpt: JournalSnippet?
     var target: NSRange?
+    var createFolder = false
 }
 
 /// Reused across presentations of one vault. Search sessions own immutable
@@ -362,6 +358,16 @@ actor NoteLookup {
         let path, name, foldedPath: String
         let source: String?
         let updatedAt: Int64
+
+        init(folder: String) {
+            let title = folder.isEmpty ? "Vault root" : (folder as NSString).lastPathComponent
+            row = NoteResult(id: folder, title: title, folder: (folder as NSString).deletingLastPathComponent)
+            path = folder
+            name = fold(title)
+            foldedPath = fold(folder)
+            source = nil
+            updatedAt = 0
+        }
 
         init(_ entry: NativeNote) {
             let title = entry.title
@@ -495,6 +501,38 @@ actor NoteLookup {
         return first + rest.map(file)
     }
 
+    // A vault stores files, so include every ancestor of a live path.
+    // Keep folder rows out of the note cache and its full-text index.
+    func folders(_ entries: [String: NativeNote], excluding current: String) -> [File] {
+        var paths: Set<String> = [""]
+        for file in entries.values where !file.deleted {
+            if Task.isCancelled { return [] }
+            var parent = file.folder
+            while !parent.isEmpty && paths.insert(parent).inserted {
+                parent = (parent as NSString).deletingLastPathComponent
+            }
+        }
+        paths.remove(current)
+        return paths.sorted().map(File.init(folder:))
+    }
+
+    func destinations(_ query: String, in folders: [File], excluding current: String) throws -> Page {
+        var rows = try results(query, text: false, in: folders).rows
+        let folder = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !folder.isEmpty else { return Page(rows: rows, next: nil) }
+        // Return acts on the first row. A complete path takes precedence
+        // over an identical leaf in an alphabetically earlier folder.
+        if let match = rows.firstIndex(where: { $0.id == folder })
+            ?? rows.firstIndex(where: { $0.id.caseInsensitiveCompare(folder) == .orderedSame }) {
+            if match > 0 { rows.insert(rows.remove(at: match), at: 0) }
+        } else if !folder.contains("\\"),
+           !folder.components(separatedBy: "/").contains(where: { $0.isEmpty || $0.hasPrefix(".") }),
+           current.caseInsensitiveCompare(folder) != .orderedSame {
+            rows.append(NoteResult(id: folder, title: "Create and move to “\(folder)”", folder: "", createFolder: true))
+        }
+        return Page(rows: rows, next: nil)
+    }
+
     func results(_ query: String, text: Bool, in ordered: [File], start: Int = 0) throws -> Page {
         try Task.checkCancellation()
         let needle = Self.fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -560,7 +598,10 @@ actor NoteLookup {
 @MainActor
 final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSource, UITableViewDelegate {
     private let lookup: NoteLookup
-    private let open: (String, NSRange?) -> Void
+    private let open: ((String, NSRange?) -> Void)?
+    private let moving: NativeNote?
+    private let move: ((String) async throws -> Void)?
+    private var committing = false
     var commands = [UIAction]()
     var initialQuery = ""
     var initialMode = 0
@@ -582,6 +623,18 @@ final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSo
         self.lookup = lookup
         self.ordered = Task { await lookup.ordered(entries, recent: recent) }
         self.open = open
+        moving = nil
+        move = nil
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    init(moving note: NativeNote, entries: [String: NativeNote], lookup: NoteLookup,
+         move: @escaping (String) async throws -> Void) {
+        self.lookup = lookup
+        ordered = Task { await lookup.folders(entries, excluding: note.folder) }
+        moving = note
+        self.move = move
+        open = nil
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError("Storyboard not supported") }
@@ -595,7 +648,12 @@ final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSo
         mode.accessibilityIdentifier = "palette.modes"
         mode.addTarget(self, action: #selector(changeMode), for: .valueChanged)
         mode.frame.size.width = 264
-        navigationItem.titleView = mode
+        if let moving {
+            title = "Move “" + moving.title + "”"
+            navigationItem.prompt = "Links to the old path won’t be updated."
+            search.searchTextField.smartDashesType = .no
+            search.searchTextField.smartQuotesType = .no
+        } else { navigationItem.titleView = mode }
         search.searchBarStyle = .minimal
         search.delegate = self
         search.autocapitalizationType = .none
@@ -645,7 +703,9 @@ final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSo
     }
 
     @objc private func changeMode() {
-        search.placeholder = ["Quick open", "Search notes", "Search commands"][mode.selectedSegmentIndex]
+        search.placeholder = moving == nil
+            ? ["Quick open", "Search notes", "Search commands"][mode.selectedSegmentIndex]
+            : "Search or create a folder"
         search.searchTextField.accessibilityLabel = search.placeholder
         if view.window != nil { search.searchTextField.becomeFirstResponder() }
         refresh()
@@ -671,15 +731,21 @@ final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSo
         let text = mode.selectedSegmentIndex == 1
         // Keep the last completed page in place. A tap made while typing
         // follows the document's ID only if the new query still matches.
-        task = Task { [weak self, lookup, ordered] in
+        task = Task { [weak self, lookup, ordered, moving] in
             let files = await ordered.value
-            guard !Task.isCancelled,
-                  let page = try? await lookup.results(query, text: text, in: files),
-                  !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled else { return }
+            let result: NoteLookup.Page?
+            if let moving { result = try? await lookup.destinations(query, in: files, excluding: moving.folder) }
+            else { result = try? await lookup.results(query, text: text, in: files) }
+            guard !Task.isCancelled, let self, let page = result else { return }
             rows = page.rows
             nextPage = page.next
             task = nil
-            empty.text = rows.isEmpty ? (text && query.isEmpty ? "Search across notes" : "No matches") : nil
+            if moving != nil {
+                empty.text = rows.isEmpty ? "Enter a new folder path or choose a different folder." : nil
+            } else {
+                empty.text = rows.isEmpty ? (text && query.isEmpty ? "Search across notes" : "No matches") : nil
+            }
             UIView.performWithoutAnimation {
                 self.table.reloadData()
                 self.table.setContentOffset(.zero, animated: false)
@@ -708,7 +774,10 @@ final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSo
         }
     }
 
-    func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) { refresh() }
+    func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
+        if moving != nil { navigationItem.prompt = "Links to the old path won’t be updated." }
+        refresh()
+    }
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
         guard searchBar.searchTextField.markedTextRange == nil else { return }
         if task != nil { queuedReturn = true; queuedID = nil }
@@ -716,13 +785,34 @@ final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSo
     }
 
     private func pick(_ index: Int) {
-        guard task == nil, rows.indices.contains(index), !isBeingDismissed,
+        guard !committing, task == nil, rows.indices.contains(index), !isBeingDismissed,
+              navigationController?.topViewController === self,
               navigationController?.isBeingDismissed == false else { return }
         let result = rows[index]
+        if let move {
+            committing = true
+            navigationItem.hidesBackButton = true
+            view.isUserInteractionEnabled = false
+            Task { [self] in
+                do {
+                    try await move(result.id)
+                    if navigationController?.topViewController === self {
+                        navigationController?.popViewController(animated: JournalChrome.moving)
+                    }
+                } catch {
+                    committing = false
+                    navigationItem.hidesBackButton = false
+                    view.isUserInteractionEnabled = true
+                    navigationItem.prompt = error.localizedDescription
+                    UIAccessibility.post(notification: .announcement, argument: error.localizedDescription)
+                }
+            }
+            return
+        }
         saveQuery?(search.text ?? "", mode.selectedSegmentIndex)
         navigationController?.popViewController(animated: false)
         if mode.selectedSegmentIndex == 2 { UIControl().sendAction(matches[index]) }
-        else { open(result.id, result.target) }
+        else { open?(result.id, result.target) }
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
@@ -749,6 +839,10 @@ final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSo
         var config = UIListContentConfiguration.subtitleCell()
         // Resolve expensive compatibility ranges only for visible titles.
         let mark = row.titleMatch.flatMap { JournalSnippet.messageRange(in: row.title, query: $0) }
+        if moving != nil {
+            config.image = UIImage(systemName: row.createFolder ? "folder.badge.plus" : "folder")
+            config.imageProperties.tintColor = .secondaryLabel
+        }
         config.attributedText = marked(row.title, range: mark)
         config.textProperties.numberOfLines = 2
         if let excerpt = row.excerpt {
@@ -766,7 +860,7 @@ final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSo
     }
 
     override var keyCommands: [UIKeyCommand]? {
-        guard search.searchTextField.markedTextRange == nil else { return [] }
+        guard !committing, search.searchTextField.markedTextRange == nil else { return [] }
         return [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow, UIKeyCommand.inputEscape].map {
             let command = UIKeyCommand(input: $0, modifierFlags: [], action: #selector(moveSelection(_:)))
             command.wantsPriorityOverSystemBehavior = true

@@ -4,7 +4,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 @MainActor
-final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
+final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate, UITextFieldDelegate {
     var openJournal: (() -> Void)?
     private let store = NativeVault()
     private var manifest: NativeVault.Manifest?
@@ -30,6 +30,17 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     private let paper = UIView()
     private let bar = UINavigationBar()
     private let item = UINavigationItem()
+    private final class TitleButton: UIButton {
+        override var intrinsicContentSize: CGSize {
+            let size = super.intrinsicContentSize
+            return CGSize(width: max(44, size.width), height: 44)
+        }
+    }
+    private let noteTitle = TitleButton(type: .custom)
+    private let titleInput = UITextField()
+    private let titleHint = UILabel()
+    private let finishTitle = UIButton(type: .custom)
+    private var renaming: NativeNote?
     private lazy var backButton = button("chevron.left", "Back") { $0.travel(back: true) }
     private lazy var forwardButton = button("chevron.right", "Forward") { $0.travel(back: false) }
     private lazy var detailsButton = button("sidebar.right", "Note details") { $0.drawer(.info) }
@@ -54,6 +65,12 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
 
     override var keyCommands: [UIKeyCommand]? {
         guard loaded, timeline == nil, !busy, presentedViewController == nil else { return [] }
+        if renaming != nil {
+            guard titleInput.markedTextRange == nil else { return [] }
+            let cancel = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(cancelRename))
+            cancel.wantsPriorityOverSystemBehavior = true
+            return [cancel]
+        }
         let bindings: [(String, String, Bool)] = [
             ("Files", "b", false), ("Note details", "b", true), ("New note", "n", false),
             ("Quick Open", "p", false), ("Search", "f", true), ("Import files", "o", false),
@@ -68,14 +85,14 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     }
 
     @objc private func shortcut(_ command: UIKeyCommand) {
-        guard !busy, timeline == nil, presentedViewController == nil else { return }
+        guard !busy, renaming == nil, timeline == nil, presentedViewController == nil else { return }
         let shift = command.modifierFlags.contains(.shift)
         switch command.input {
         case "b":
             let side: Drawer = shift ? .info : .files
             if !shift || current != nil { drawer(showing == side ? nil : side) }
         case "p", "f": search()
-        case "n": rename(nil)
+        case "n": newNote()
         case "o": pick(folder: shift)
         case "e": if let active { export(active) }
         case ",": settings()
@@ -99,6 +116,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         bar.scrollEdgeAppearance = style
         bar.compactAppearance = style
         bar.setItems([item], animated: false)
+        configureTitle()
         status.textColor = .secondaryLabel
         status.textAlignment = .center
         status.numberOfLines = 0
@@ -118,7 +136,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         motion.sidebar = files
         motion.details = details
         motion.context = { [weak self] in
-            guard let self, loaded, !busy, timeline == nil, presentedViewController == nil else { return nil }
+            guard let self, loaded, !busy, renaming == nil, timeline == nil, presentedViewController == nil else { return nil }
             return (current ?? "empty", editor?.textView, dark)
         }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (host: NativeWorkspace, _: UITraitCollection) in host.displayDrawers() }
@@ -150,6 +168,9 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
             page.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         }
         bar.frame = CGRect(x: 0, y: view.safeAreaInsets.top, width: view.bounds.width, height: 48)
+        finishTitle.frame = paper.frame
+        titleHint.frame = CGRect(x: paper.frame.minX, y: paper.frame.minY, width: paper.bounds.width,
+                                 height: max(36, ceil(titleHint.font.lineHeight * 2) + 8))
         status.frame = paper.bounds.insetBy(dx: 32, dy: 12)
         editor?.frame = paper.bounds
         notice.layout(in: view.bounds, above: view.keyboardLayoutGuide.layoutFrame)
@@ -280,6 +301,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     private func refresh() {
         rows = index?.rows(expanded: expanded) ?? []
         info = active.flatMap { index?.details($0) }
+        guard renaming == nil else { return }
         // Keep the system glass and button hit targets mounted as the
         // note changes, including the follow-up refresh from indexing.
         if item.rightBarButtonItems?.first !== detailsButton {
@@ -292,7 +314,10 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         forwardButton.isEnabled = !future.isEmpty
         detailsButton.isEnabled = current != nil
         moreButton.menu = menu()
-        item.title = active?.title ?? "Notes"
+        item.title = active == nil ? "Notes" : nil
+        noteTitle.setTitle(active?.title, for: .normal)
+        noteTitle.accessibilityLabel = active?.title
+        item.titleView = active == nil ? nil : noteTitle
         displayDrawers()
     }
 
@@ -337,7 +362,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
                 files.select(row)
                 open(value)
             }
-        case "note.new": rename(nil)
+        case "note.new": newNote()
         case "vault.import": pick(folder: true)
         case "view.quickOpen": search()
         default: break
@@ -416,7 +441,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     }
 
     func prepareForJournal() async -> Bool {
-        guard !busy, timeline == nil else { return false }
+        guard !busy, renaming == nil, timeline == nil else { return false }
         busy = true
         defer { busy = false }
         view.endEditing(true)
@@ -427,7 +452,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     // Seal the old editor before changing profiles, history or selection.
     // A failed write leaves the old text and undo stack on screen.
     private func performSaved(selecting: Bool = false, _ work: @escaping () async throws -> Void) {
-        guard !busy || (selecting && pendingSelection != nil) else { return }
+        guard renaming == nil, !busy || (selecting && pendingSelection != nil) else { return }
         // Only a pending read may be superseded. Save, import, and vault
         // operations still run to completion before navigation can start.
         pendingSelection?.cancel()
@@ -656,7 +681,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     }
 
     private func menu() -> UIMenu {
-        var actions = [action("New note", "square.and.pencil") { $0.rename(nil) },
+        var actions = [action("New note", "square.and.pencil") { $0.newNote() },
                        action("Quick Open", "magnifyingglass") { $0.search() }]
         if active != nil {
             actions += [action("Find in note", "text.magnifyingglass") {
@@ -743,7 +768,8 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
                 finder.commands += [
                     action("Version history", "clock.arrow.circlepath") { $0.history() },
                     action("Note details", "sidebar.right") { $0.drawer(.info) },
-                    action("Rename", "pencil") { $0.rename($0.active) }
+                    action("Rename", "pencil") { $0.rename($0.active) },
+                    action("Move", "folder") { if let note = $0.active { $0.move(note) } }
                 ]
             }
             push(finder)
@@ -937,56 +963,146 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         }
     }
 
+    private func configureTitle() {
+        let font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .medium),
+                                                                       maximumPointSize: 22)
+        noteTitle.focusEffect = nil
+        noteTitle.titleLabel?.font = font
+        noteTitle.titleLabel?.lineBreakMode = .byTruncatingTail
+        noteTitle.setTitleColor(.secondaryLabel, for: .normal)
+        noteTitle.setTitleColor(.label, for: .highlighted)
+        noteTitle.accessibilityIdentifier = "notes.title"
+        noteTitle.accessibilityHint = "Rename note"
+        noteTitle.addAction(UIAction { [weak self] _ in self?.rename(self?.active) }, for: .touchUpInside)
+
+        titleInput.font = font
+        titleInput.textAlignment = .center
+        titleInput.borderStyle = .none
+        titleInput.focusEffect = nil
+        titleInput.autocorrectionType = .no
+        titleInput.autocapitalizationType = .none
+        titleInput.spellCheckingType = .no
+        titleInput.smartDashesType = .no
+        titleInput.smartQuotesType = .no
+        titleInput.returnKeyType = .done
+        titleInput.accessibilityLabel = "Note title"
+        titleInput.accessibilityIdentifier = "notes.rename"
+        titleInput.delegate = self
+        titleInput.addAction(UIAction { [weak self] _ in self?.nameHint() }, for: .editingChanged)
+
+        titleHint.font = .preferredFont(forTextStyle: .footnote)
+        titleHint.adjustsFontForContentSizeCategory = true
+        titleHint.numberOfLines = 2
+        titleHint.textAlignment = .center
+        titleHint.backgroundColor = .systemBackground
+        titleHint.isHidden = true
+        titleHint.accessibilityIdentifier = "notes.renameHint"
+        page.addSubview(titleHint)
+        finishTitle.isHidden = true
+        finishTitle.isAccessibilityElement = false
+        finishTitle.addAction(UIAction { [weak self] _ in self?.saveTitle() }, for: .touchUpInside)
+        page.addSubview(finishTitle)
+    }
+
+    private func nameHint(_ problem: String? = nil) {
+        titleHint.text = problem ?? "Links to the old path won’t be updated."
+        titleHint.textColor = problem == nil ? .secondaryLabel : .systemRed
+        if let problem { UIAccessibility.post(notification: .announcement, argument: problem) }
+    }
+
     private func rename(_ note: NativeNote?) {
-        guard let note else { newNote(); return }
+        guard let note else { return }
         performSaved { [self] in
-            guard let latest = notes[note.id] else { return }
-            let prefix = latest.folder.isEmpty ? "" : latest.folder + "/"
-            let page = NoteNamePage("Rename", name: (latest.path as NSString).lastPathComponent,
-                                    placeholder: "Filename", detail: "Links to \(latest.path) won’t be updated.")
-            page.commit = { [weak self] name, _ in
-                guard let self else { return }
-                notes[latest.id] = try await store.update(latest, path: prefix + name)
-                rebuild()
+            guard let latest = notes[note.id], !latest.deleted else { return }
+            if latest.asset != nil {
+                // Attachments have no writing page or editable note title.
+                let page = NoteNamePage("Rename", name: (latest.path as NSString).lastPathComponent,
+                                        placeholder: "Filename", detail: "Links to the old path won’t be updated.")
+                page.commit = { [weak self] name, _ in
+                    guard let self else { return }
+                    notes[latest.id] = try await store.update(latest, path: latest.renamedPath(name))
+                    rebuild()
+                }
+                push(page)
+                return
             }
-            push(page)
+            if current != latest.id { try await show(latest.id, closeDrawer: true) }
+            drawer(nil)
+            renaming = latest
+            titleInput.text = latest.title
+            // Expand into the space vacated by the navigation controls.
+            titleInput.frame = CGRect(x: 0, y: 0, width: max(80, bar.bounds.width - 144), height: 44)
+            item.leftBarButtonItems = [UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
+                self?.cancelRename()
+            })]
+            item.rightBarButtonItems = [UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+                self?.saveTitle()
+            })]
+            item.titleView = titleInput
+            paper.accessibilityElementsHidden = true
+            finishTitle.isHidden = false
+            titleHint.isHidden = false
+            nameHint()
+            bar.layoutIfNeeded()
+            titleInput.becomeFirstResponder()
+            titleInput.selectAll(nil)
+        }
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        saveTitle()
+        return false
+    }
+
+    @objc private func cancelRename() {
+        guard !busy, renaming != nil else { return }
+        renaming = nil
+        titleInput.resignFirstResponder()
+        titleInput.text = nil
+        paper.accessibilityElementsHidden = false
+        finishTitle.isHidden = true
+        titleHint.isHidden = true
+        refresh()
+        UIAccessibility.post(notification: .layoutChanged, argument: noteTitle)
+    }
+
+    private func saveTitle() {
+        guard !busy, let note = renaming, titleInput.markedTextRange == nil else { return }
+        let path: String
+        do { path = try note.renamedPath(titleInput.text ?? "") }
+        catch { nameHint(error.localizedDescription); return }
+        guard !path.utf8.elementsEqual(note.path.utf8) else { cancelRename(); return }
+        busy = true
+        titleInput.isEnabled = false
+        Task { [self] in
+            do {
+                // Keep the same editor, selection and undo stack. The store
+                // verifies the exact revision observed at rename start.
+                notes[note.id] = try await store.update(note, path: path)
+                busy = false
+                titleInput.isEnabled = true
+                cancelRename()
+                rebuild()
+            } catch {
+                busy = false
+                titleInput.isEnabled = true
+                titleInput.becomeFirstResponder()
+                nameHint(error.localizedDescription)
+            }
         }
     }
 
     private func move(_ note: NativeNote) {
         performSaved { [self] in
-            guard let latest = notes[note.id] else { return }
-            var folders: Set<String> = [""]
-            for file in notes.values where !file.deleted {
-                var folder = file.folder
-                while !folder.isEmpty && folders.insert(folder).inserted {
-                    folder = (folder as NSString).deletingLastPathComponent
-                }
+            guard let latest = notes[note.id], !latest.deleted else { return }
+            let picker = NoteFinder(moving: latest, entries: notes, lookup: lookup) { [weak self] folder in
+                guard let self else { throw CancellationError() }
+                let path = (folder.isEmpty ? "" : folder + "/") + (latest.path as NSString).lastPathComponent
+                notes[latest.id] = try await store.update(latest, path: path)
+                if current == latest.id, let moved = notes[latest.id] { rememberOpen(moved) }
+                rebuild()
             }
-            let destinations = folders.sorted().filter { $0 != latest.folder }.map { folder in
-                action(folder.isEmpty ? "Vault root" : folder.replacingOccurrences(of: "/", with: " › "), "folder") { owner in
-                    owner.performSaved {
-                        let target = (folder.isEmpty ? "" : folder + "/") + (latest.path as NSString).lastPathComponent
-                        owner.notes[latest.id] = try await owner.store.update(latest, path: target)
-                        owner.rebuild()
-                    }
-                }
-            }
-            let create = action("New folder", "folder.badge.plus") { workspace in
-                let destination = NoteNamePage("Move to new folder", name: "", placeholder: "Folder or folder/subfolder",
-                    detail: "Move " + latest.path + " into this folder. Links to the old path won’t be updated.")
-                destination.allowsFolders = true
-                destination.commit = { [weak workspace] folder, _ in
-                    guard let workspace else { return }
-                    let target = folder + "/" + (latest.path as NSString).lastPathComponent
-                    workspace.notes[latest.id] = try await workspace.store.update(latest, path: target)
-                    workspace.rebuild()
-                }
-                workspace.push(destination)
-            }
-            let page = NoteListPage("Move to", actions: [create] + destinations, searchable: destinations.count > 9)
-            page.navigationItem.prompt = "Links to the old path won’t be updated."
-            push(page)
+            push(picker)
         }
     }
 

@@ -262,7 +262,7 @@ private final class FileCell: UITableViewCell {
         current = selected
         title.text = row.name
         let font = UIFont.preferredFont(forTextStyle: .callout, compatibleWith: traitCollection)
-        title.font = selected || row.expanded != nil ? .systemFont(ofSize: font.pointSize, weight: .medium) : font
+        title.font = selected && row.expanded == nil ? .systemFont(ofSize: font.pointSize, weight: .medium) : font
         accessibilityLabel = row.name
         accessibilityTraits = selected ? [.button, .selected] : .button
         if let expanded = row.expanded {

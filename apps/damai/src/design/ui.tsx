@@ -92,10 +92,7 @@ export const ui = stylex.create({
     paddingBlock: 7,
     paddingInline: 10,
     backgroundColor: t.canvas,
-    boxShadow: {
-      default: "inset 0 0 0 1px var(--line)",
-      ":focus": "inset 0 0 0 1.5px var(--ring)",
-    },
+    boxShadow: "inset 0 0 0 1px var(--line)",
     outlineStyle: "none",
     width: "100%",
   },

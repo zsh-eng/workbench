@@ -386,7 +386,6 @@ export const p = stylex.create({
     paddingInline: 14,
     color: t.muted,
     minHeight: "var(--control-hit)",
-    ":focus-within": { boxShadow: "inset 0 0 0 1.5px var(--ring)" },
   },
   input: {
     minHeight: "var(--control-hit)",
@@ -437,7 +436,6 @@ export const p = stylex.create({
     borderRadius: d.l,
     paddingInline: 14,
     color: t.ink,
-    boxShadow: { default: "none", ":focus": "inset 0 0 0 1.5px var(--ring)" },
   },
   fieldLabel: { color: t.muted, fontSize: "var(--minor)", fontWeight: 500, paddingInline: 6 },
   prose: { color: t.muted, fontSize: "var(--minor)", lineHeight: 1.5, paddingInline: 6 },

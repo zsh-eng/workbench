@@ -123,7 +123,6 @@ const s = stylex.create({
     paddingInlineEnd: 12,
     minHeight: 46,
   },
-  phoneFolder: { fontWeight: 520 },
   materialRow: { borderRadius: 28, fontSize: "15px", letterSpacing: ".006em", minHeight: 52 },
   phoneSelected: {
     backgroundColor: { default: t.accentSoft, ":hover": t.accentSoft },
@@ -188,7 +187,6 @@ const FileRow = memo(function FileRow({
         !file && s.folder,
         mobile && s.phoneRow,
         material && s.materialRow,
-        mobile && !file && s.phoneFolder,
         selected && s.selected,
         selected && mobile && !material && s.phoneSelected,
         marked && s.cursor,

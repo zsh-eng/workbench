@@ -10,6 +10,38 @@ enum NoteLookupTests {
                               editedAt: stamp, deleted: false)
         }
         let lookup = NoteLookup()
+        var nested = note(1, "")
+        nested.path = "Research/Café/reading.md"
+        var archived = note(2, "")
+        archived.path = "Private/retired.md"
+        archived.deleted = true
+        var alternate = note(3, "")
+        alternate.path = "Projects/Café/book.md"
+        let folders = await lookup.folders(["1": nested, "2": archived, "3": alternate], excluding: nested.folder)
+        precondition(folders.map(\.row.id) == ["", "Projects", "Projects/Café", "Research"])
+        let matching = try await lookup.destinations("cafe", in: folders, excluding: nested.folder)
+        precondition(matching.rows.first?.id == "Projects/Café")
+        let fuzzy = try await lookup.destinations("rsch", in: folders, excluding: nested.folder)
+        precondition(fuzzy.rows.first?.id == "Research")
+        let exact = try await lookup.destinations("projects/café", in: folders, excluding: nested.folder)
+        precondition(exact.rows.count == 1 && exact.rows.first?.id == "Projects/Café")
+        var oldIdeas = note(4, "")
+        oldIdeas.path = "Archive/Ideas/history.md"
+        var ideas = note(5, "")
+        ideas.path = "Ideas/new.md"
+        let duplicate = await lookup.folders(["4": oldIdeas, "5": ideas], excluding: "")
+        precondition(duplicate.map(\.row.id) == ["Archive", "Archive/Ideas", "Ideas"])
+        for query in ["Ideas", "ideas"] {
+            let hits = try await lookup.destinations(query, in: duplicate, excluding: "")
+            precondition(hits.rows.map(\.id) == ["Ideas", "Archive/Ideas"])
+        }
+        let create = try await lookup.destinations("New/Project", in: [], excluding: "")
+        precondition(create.rows.first?.createFolder == true && create.rows.first?.id == "New/Project")
+        for invalid in ["", "/outside", "Team/../Files", ".hidden", "Research/Café", "A//B", "A\\B"] {
+            let page = try await lookup.destinations(invalid, in: folders, excluding: nested.folder)
+            precondition(!page.rows.contains(where: \.createFolder))
+        }
+
         let docs = (0..<100).map { i in
             note(i, "Common heading\n" + (i == 42 ? "🎵 Café ⑫ フェリー" : "Entry \(i)"))
         }
