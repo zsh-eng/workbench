@@ -104,9 +104,12 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
     if (labelTo < to) delimiter(labelTo, to, reveal);
   };
 
+  const proseStart = api.proseStart?.(state) ?? 0;
   const visited = new Set<number>();
   for (const viewport of view.visibleRanges) {
-    const { from, to } = viewport;
+    const { to } = viewport;
+    const from = Math.max(viewport.from, proseStart);
+    if (from > to) continue;
     const specials = new Map<number, { from: number; to: number }[]>();
     for (let i = doc.lineAt(from).number, last = doc.lineAt(to).number; i <= last; i++) {
       const line = doc.line(i);
@@ -154,6 +157,7 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
       to,
       enter(ref) {
         const { name, from: start, to: end } = ref;
+        if (start < proseStart && name !== "Document") return false;
         const line = doc.lineAt(start);
         if (line.length > 16384 && end <= line.to) return false;
         if (name === "Table" || name === "FencedCode" || name === "CodeBlock") {

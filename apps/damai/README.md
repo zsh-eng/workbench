@@ -92,6 +92,22 @@ Space then `|` to split right, or Space then `-` to split below. Use `zz` to
 center the current line and `yy` to copy a line. A brief flash marks the copy.
 Check **Settings → Shortcuts** for remapping and conflicting bindings.
 
+### Note properties
+
+Live preview shows YAML frontmatter next to the first heading. A single
+field takes one line. Expand the details to see IDs and empty fields.
+Use **Properties** in the right sidebar (⌘ Shift B) to inspect the same
+values alongside the file details. Click a value to edit it, press Return
+to apply or Escape to cancel. Tags accept comma-separated text. A value
+with embedded commas uses a JSON array to keep each item intact.
+
+Choose **YAML** or move the caret into the header to work in the source.
+Leaving the header restores the preview. A property change is one undoable
+Markdown edit. Whole-note formatting leaves the header alone. Malformed
+headers, aliases, custom YAML types and unsupported collections stay in
+source. Fields that cannot be changed without losing formatting are
+read-only in the preview.
+
 ### Code in notes and Journal documents
 
 On desktop, move into a fenced block with the arrow keys or Vim motions.

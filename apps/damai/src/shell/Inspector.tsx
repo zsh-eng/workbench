@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { ArrowDownRight, ArrowUpLeft, History, Info, Link2, List, X } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
@@ -8,10 +8,14 @@ import { android } from "../design/platform";
 import { displayName } from "../vault/records";
 import type { Entry } from "../vault/types";
 import { fileSize } from "./Asset";
+import { headerText } from "../editor/header";
 import type { Controller } from "./controller";
 import type { State } from "./workspace";
 import type { LinkHit, NoteMetadata } from "../search/types";
 
+const InspectorProperties = lazy(() =>
+  import("../editor/PropertyPreview").then((m) => ({ default: m.InspectorProperties })),
+);
 const s = stylex.create({
   panel: {
     height: "100%",
@@ -265,27 +269,7 @@ export function Inspector({ c, state }: { c: Controller; state: State }) {
           {state.detail === "properties" && (
             <>
               {!mobile && <h2 {...stylex.props(headStyle)}>Properties</h2>}
-              <dl {...stylex.props(s.props, mobile && s.phoneProps)}>
-                {[
-                  ["Path", entry.path],
-                  ["Modified", new Date(entry.updatedAt).toLocaleString()],
-                  [
-                    entry.asset ? "Size" : "Words",
-                    entry.asset
-                      ? fileSize(entry.asset.size)
-                      : (entry.text.match(/\S+/g)?.length ?? 0).toLocaleString(),
-                  ],
-                  ["Tags", view.meta?.tags.join(", ")],
-                  ["Aliases", view.meta?.aliases.join(", ")],
-                ]
-                  .filter(([, v]) => v)
-                  .map(([key, value]) => (
-                    <div key={key}>
-                      <dt {...stylex.props(ui.faint, ui.small)}>{key}</dt>
-                      <dd {...stylex.props(s.value)}>{value}</dd>
-                    </div>
-                  ))}
-              </dl>
+              <NoteProperties c={c} entry={entry} meta={view.meta} mobile={mobile} />
               {!entry.asset && c.w.vault.replica && (
                 <Button xstyle={[s.gap, mobile && s.history]} onClick={() => c.run("note.history")}>
                   <History size={mobile ? 20 : 15} aria-hidden />
@@ -297,5 +281,60 @@ export function Inspector({ c, state }: { c: Controller; state: State }) {
         </div>
       )}
     </aside>
+  );
+}
+
+function NoteProperties({
+  c,
+  entry,
+  meta,
+  mobile,
+}: {
+  c: Controller;
+  entry: Entry;
+  meta?: NoteMetadata;
+  mobile: boolean;
+}) {
+  const documents = c.w.documents;
+  const enabled = !mobile && !entry.asset;
+  const text = useSyncExternalStore(
+    (listener) =>
+      enabled
+        ? documents.observeChanges((file, change) => {
+            if (file === entry.id && change.touchesRange(0, 32770)) listener();
+          })
+        : () => {},
+    () => (enabled ? headerText(documents.get(entry).doc) : ""),
+  );
+  const fileInfo = (structured: boolean): ReactNode => (
+    <dl {...stylex.props(s.props, mobile && s.phoneProps)}>
+      {[
+        ["Path", entry.path],
+        ["File modified", new Date(entry.updatedAt).toLocaleString()],
+        [
+          entry.asset ? "Size" : "Words",
+          entry.asset
+            ? fileSize(entry.asset.size)
+            : (entry.text.match(/\S+/g)?.length ?? 0).toLocaleString(),
+        ],
+        ["Tags", (structured && meta?.bodyTags ? meta.bodyTags : meta?.tags)?.join(", ")],
+        ["Aliases", structured ? undefined : meta?.aliases.join(", ")],
+      ]
+        .filter(([, v]) => v)
+        .map(([key, value]) => (
+          <div key={key}>
+            <dt {...stylex.props(ui.faint, ui.small)}>{key}</dt>
+            <dd {...stylex.props(s.value)}>{value}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+  if (!text) return fileInfo(false);
+  return (
+    <Suspense fallback={fileInfo(false)}>
+      <InspectorProperties key={entry.id} c={c} entry={entry} text={text}>
+        {fileInfo}
+      </InspectorProperties>
+    </Suspense>
   );
 }

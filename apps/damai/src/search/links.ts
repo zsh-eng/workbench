@@ -100,6 +100,7 @@ export function parseNote(path: string, text: string) {
   const metadata: NoteMetadata = { title: "", tags: [], aliases: [], headings: [] };
   const links: NoteLink[] = [];
   const start = frontmatter(text, metadata);
+  const headerTags = metadata.tags.length;
   const body = text.slice(start);
   const ignored: Span[] = [];
   const definitions = new Map<string, string>();
@@ -194,6 +195,7 @@ export function parseNote(path: string, text: string) {
   links.sort((a, b) => a.from - b.from);
   for (const link of links) link.line = locate(link.from);
   metadata.title ||= metadata.headings.find((h) => h.level === 1)?.title || stem(basename(path));
+  if (headerTags) metadata.bodyTags = [...new Set(metadata.tags.slice(headerTags))];
   metadata.tags = [...new Set(metadata.tags.map((tag) => tag.replace(/^#/, "")).filter(Boolean))];
   metadata.aliases = [...new Set(metadata.aliases.filter(Boolean))];
   return { metadata, links };
