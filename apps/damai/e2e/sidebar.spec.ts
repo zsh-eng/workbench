@@ -44,7 +44,7 @@ test("file commands keep the tree target when the palette changes mode", async (
   await key(app, "Tab");
   await field(app).fill("Rename");
   await key(app, "Enter");
-  await expect(app.getByRole("textbox", { name: "Filename" })).toHaveValue("Weather log.md");
+  await expect(app.getByRole("textbox", { name: "Filename" })).toHaveValue("Weather log");
   await key(app, "Escape");
   await expect(tree).toBeFocused();
   await run(app, "Move to Trash");
@@ -111,7 +111,7 @@ test("a distant keyboard target survives virtual scrolling and Escape", async ({
   });
   await expect(last).toHaveCount(0);
   await key(app, "F2");
-  await expect(app.getByRole("textbox", { name: "Filename" })).toHaveValue("Record 160.md");
+  await expect(app.getByRole("textbox", { name: "Filename" })).toHaveValue("Record 160");
   await key(app, "Escape");
   await expect(tree).toBeFocused();
   await expect(last).toBeInViewport({ ratio: 1 });

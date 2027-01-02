@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { addNote, editor, field, focus, key, open, panes, run, test } from "./steps";
+import { addNote, button, editor, field, focus, key, open, panes, run, test } from "./steps";
 
 // Silent, unsigned 8-bit PCM works without a platform-specific video codec.
 function clip(seconds: number) {
@@ -21,12 +21,22 @@ function clip(seconds: number) {
   return { name: "clip.wav", mimeType: "audio/wav", buffer };
 }
 
+test("renaming an audio file from its pane title preserves the extension", async ({ app }) => {
+  await app.locator("#pick-files").setInputFiles(clip(2));
+  await button(app, "Rename clip.wav").click();
+  await expect(app.getByRole("textbox", { name: "Filename" })).toBeFocused();
+  await app.keyboard.type("Interview");
+  await key(app, "Enter");
+  await expect(focus(app)).toHaveAttribute("aria-label", "Interview.wav");
+  await expect(button(app, "Rename Interview.wav")).toBeVisible();
+});
+
 test("saving another pane preserves playback until the embedded file changes", async ({ app }) => {
   const picker = app.locator("#pick-files");
   await picker.setInputFiles(clip(20));
   await expect(focus(app)).toHaveAttribute("aria-label", "clip.wav");
   await run(app, "Move to folder");
-  await app.getByRole("textbox", { name: "New folder" }).fill("Recordings");
+  await app.getByRole("combobox", { name: "Search folders" }).fill("Recordings");
   await key(app, "Enter");
   await expect(focus(app)).toHaveAttribute("aria-label", "Recordings/clip.wav");
   await addNote(app, "Transcript", "Start");
@@ -85,9 +95,9 @@ test("moving an open note re-resolves its relative image and reserves the new si
 }) => {
   async function move(path: string) {
     await run(app, "Move to folder");
-    await app.getByRole("textbox", { name: "New folder" }).fill(path.split("/")[0]);
+    await app.getByRole("combobox", { name: "Search folders" }).fill(path.split("/")[0]);
     await app.getByRole("checkbox", { name: "Update links to this file" }).click();
-    await app.getByRole("button", { name: "Move here", exact: true }).click();
+    await app.getByRole("option", { selected: true }).click();
     await expect(focus(app)).toHaveAttribute("aria-label", path);
   }
   async function map(folder: string, width: number, height: number, padding = "") {

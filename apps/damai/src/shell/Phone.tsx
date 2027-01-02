@@ -20,7 +20,7 @@ import { displayName } from "../vault/records";
 import { PhoneDestinations } from "../journal/Nav";
 import { ui } from "../design/ui";
 import type { Controller } from "./controller";
-import { NewTitle } from "./Naming";
+import { NewTitle, RenameTitle } from "./Naming";
 import { anchor } from "./Panes";
 import { paneActions } from "./commands";
 import type { State } from "./workspace";
@@ -318,11 +318,15 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     };
   }, [mobile, file, c, state.layout.focused, journal]);
 
+  const rename =
+    state.naming?.kind === "rename" && state.naming.pane === state.layout.focused
+      ? state.naming
+      : undefined;
   const visible = journal
     ? mobile && !state.journalOverlay && !keyboard
     : mobile &&
       (!layer || nativeSheet || layer.type === "actions") &&
-      state.naming?.pane !== state.layout.focused &&
+      (state.naming?.kind !== "move" || state.naming.pane !== state.layout.focused) &&
       (!drawer || (nativeSidebar && drawer === "left")) &&
       !zen &&
       !finding;
@@ -343,7 +347,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
   useLayoutEffect(() => {
     if (!bridge) return;
     const value: PhoneChrome = {
-      visible,
+      visible: visible && !rename,
       journal: !!journal,
       title,
       dark,
@@ -368,6 +372,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     };
   }, [
     bridge,
+    rename,
     visible,
     journal,
     title,
@@ -432,7 +437,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     >
       {!android && <div {...stylex.props(s.veil)} />}
       <div aria-hidden="true" data-bottom-fade="" {...stylex.props(s.veil, s.footVeil)} />
-      {!bridge && (
+      {(!bridge || rename) && (
         <>
           <div
             {...stylex.props(
@@ -442,8 +447,11 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
               android && raised && s.solid,
             )}
           >
-            {android ? key(files) : <div {...stylex.props(s.leading)}>{single(files)}</div>}
-            {current && c.w.hasNewTitle(current.id) ? (
+            {!rename &&
+              (android ? key(files) : <div {...stylex.props(s.leading)}>{single(files)}</div>)}
+            {rename ? (
+              <RenameTitle key={rename.entry.id} c={c} naming={rename} />
+            ) : current && c.w.hasNewTitle(current.id) ? (
               <NewTitle key={current.id} c={c} entry={current} />
             ) : currentTitle || !android ? (
               <button
@@ -456,14 +464,14 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
                 )}
                 tabIndex={currentTitle ? 0 : -1}
                 aria-hidden={!currentTitle}
-                onClick={() => act(!title ? "view.sidebar" : "view.tabs")}
+                onClick={() => (title && current ? c.ask("rename", current) : act("view.sidebar"))}
               >
                 {currentTitle || name}
               </button>
             ) : (
               <div {...stylex.props(ui.fill)} />
             )}
-            {android ? (
+            {rename ? null : android ? (
               <>
                 {key(info)}
                 {key(more)}
