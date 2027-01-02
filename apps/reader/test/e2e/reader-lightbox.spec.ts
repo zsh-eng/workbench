@@ -123,12 +123,25 @@ test("a flick keeps scrolling the zoomed slide after release, then pinch can zoo
   await image.evaluate((img) => Promise.all(img.getAnimations().map((a) => a.finished)));
   const before = await slide.evaluate((el) => el.scrollLeft);
   const left = (await image.boundingBox())!.x;
-  await drag(page, -90, 0, 4);
+  // Fix the release velocity independently of the test runner's load.
+  const cdp = await page.context().newCDPSession(page);
+  const start = Date.now() / 1000 - 0.06;
+  for (let i = 0; i <= 6; i++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: i === 0 ? "touchStart" : "touchMove",
+      touchPoints: [{ x: 240 - 15 * i, y: 410 }],
+      timestamp: start + i * 0.01,
+    });
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+    timestamp: start + 0.065,
+  });
   // The finger moved only 90px. Native momentum should carry the slide farther.
   await expect.poll(() => slide.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before + 110);
   await expect.poll(async () => (await image.boundingBox())!.x).toBeLessThan(left - 110);
   await expect(viewer).toHaveAccessibleName("Image 1 of 3");
-  const cdp = await page.context().newCDPSession(page);
   for (const span of [240, 180, 120, 80, 0]) {
     await cdp.send("Input.dispatchTouchEvent", {
       type: span === 240 ? "touchStart" : span ? "touchMove" : "touchEnd",
