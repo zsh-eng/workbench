@@ -1,3 +1,4 @@
+import { useEntryPress, type Actions as ShowActions } from "./EntryMenu";
 import { PureComponent, createRef, memo, useId, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import * as stylex from "@stylexjs/stylex";
@@ -390,7 +391,7 @@ function Transcript({ text, fold, stamp }: { text: string; fold: Fold; stamp?: R
 type Actions = {
   db: Journal;
   photo: ViewPhoto;
-  actions: (head: Head) => void;
+  actions: ShowActions;
   follow: (head: Head) => void;
   dates: (iso: string) => void;
   edit: (head: Head) => void;
@@ -419,6 +420,7 @@ const Message = memo(function Message({
 }: Item) {
   const e = head.event,
     body = e.body;
+  const press = useEntryPress(head, actions);
   const conflicted = head.tips.length > 1;
   const label = conflicted ? "Concurrent edits" : head.count > 1 || e.clock > 1 ? "Edited" : "";
   const caption = body.kind === "document" ? "" : body.text;
@@ -434,7 +436,7 @@ const Message = memo(function Message({
       )}
       aria-label={label ? label + " · Entry history" : "Entry details"}
       title={revisionTime(e)}
-      onClick={() => actions(head)}
+      onClick={(ev) => actions(head, ev.currentTarget)}
     >
       {label && label + " · "}
       <time dateTime={new Date(e.createdAt).toISOString()}>{timeOf(e)}</time>
@@ -445,7 +447,7 @@ const Message = memo(function Message({
       {date && (
         <button
           {...stylex.props(s.date, s.dayButton)}
-          aria-haspopup="dialog"
+          data-calendar-trigger=""
           onClick={() => dates(localDay(e))}
         >
           {date}
@@ -459,7 +461,7 @@ const Message = memo(function Message({
         <button
           {...stylex.props(s.button)}
           aria-label="Entry actions"
-          onClick={() => actions(head)}
+          onClick={(ev) => actions(head, ev.currentTarget)}
         >
           <Ellipsis size={17} />
         </button>
@@ -473,19 +475,8 @@ const Message = memo(function Message({
             body.kind === "place" && s.place,
             marked && s.last,
           )}
-          onContextMenu={(event) => {
-            if ((event.target as Element).closest("a,input") || window.getSelection()?.toString())
-              return;
-            event.preventDefault();
-            actions(head);
-          }}
-          onClick={(event) => {
-            if (
-              !(event.target as Element).closest("button,a,input") &&
-              !window.getSelection()?.toString()
-            )
-              actions(head);
-          }}
+          data-bubble=""
+          {...press}
         >
           {e.reply && <Quotation db={db} reply={e.reply} follow={follow} />}
           {body.kind === "place" && !caption ? (
@@ -528,6 +519,7 @@ const Message = memo(function Message({
 type Props = Actions & {
   startSlot: HTMLDivElement | null;
   kind?: Kind;
+  inspecting?: string;
   active: boolean;
   error: (msg: string) => void;
   goAll: () => void;
@@ -557,6 +549,7 @@ function DocumentRow({
   actions,
   dates,
 }: Pick<Item, "db" | "follow" | "head" | "date" | "marked" | "edit" | "actions" | "dates">) {
+  const press = useEntryPress(head, actions);
   const { event, tips } = head;
   const { body } = event;
   if (body.kind !== "document") return null;
@@ -565,7 +558,7 @@ function DocumentRow({
       {date && (
         <button
           {...stylex.props(s.group, s.dayButton)}
-          aria-haspopup="dialog"
+          data-calendar-trigger=""
           onClick={() => dates(localDay(event))}
         >
           {date}
@@ -574,10 +567,7 @@ function DocumentRow({
       <article
         data-message={event.message}
         {...stylex.props(s.item, marked && s.result)}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          actions(head);
-        }}
+        {...press}
       >
         {event.reply && (
           <div {...stylex.props(s.documentQuote)}>
@@ -598,7 +588,7 @@ function DocumentRow({
           {...stylex.props(s.more)}
           title="Entry actions"
           aria-label="Entry actions"
-          onClick={() => actions(head)}
+          onClick={(ev) => actions(head, ev.currentTarget)}
         >
           <time
             dateTime={new Date(event.createdAt).toISOString()}
@@ -640,6 +630,7 @@ export class Timeline extends PureComponent<Props, State> {
   target?: Head;
   anchor?: Anchor;
   private landed?: string;
+  private restoreAnchor?: Anchor;
   // Measure only when the user asks for a month. A result at the
   // edge of a page may not be able to scroll all the way to center.
   recordedDate() {
@@ -689,17 +680,34 @@ export class Timeline extends PureComponent<Props, State> {
     clearTimeout(this.unmark);
     cancelAnimationFrame(this.refresh);
   }
-  getSnapshotBeforeUpdate(_: Props, prev: State) {
+  getSnapshotBeforeUpdate(previous: Props, prev: State) {
+    if (previous.inspecting !== this.props.inspecting) {
+      const el = this.port.current;
+      const id = this.props.inspecting ?? previous.inspecting;
+      const node = el?.querySelector<HTMLElement>('[data-message="' + id + '"]');
+      if (el && node) {
+        const view = el.getBoundingClientRect(),
+          bounds = node.getBoundingClientRect();
+        if (bounds.bottom > view.top && bounds.top < view.bottom)
+          return { id: id!, dy: bounds.top - view.top };
+      }
+      return this.visible();
+    }
     return prev.rows !== this.state.rows ? this.visible() : null;
   }
   componentDidUpdate(_: Props, old: State, anchor: Anchor | null) {
-    if (old.rows === this.state.rows) return;
+    if (old.rows === this.state.rows) {
+      if (anchor) this.align(anchor);
+      return;
+    }
     const chosen = this.state.message;
     if (chosen) {
       const target = this.port.current?.querySelector<HTMLElement>(
         '[data-message="' + chosen + '"]',
       );
-      target?.scrollIntoView({ block: "center", behavior: "instant" });
+      if (this.restoreAnchor?.id === chosen) this.align(this.restoreAnchor);
+      else target?.scrollIntoView({ block: "center", behavior: "instant" });
+      this.restoreAnchor = undefined;
       this.sticky = false;
       clearTimeout(this.unmark);
       this.unmark = window.setTimeout(this.clearMark, 1500);
@@ -774,6 +782,7 @@ export class Timeline extends PureComponent<Props, State> {
     message?: string,
     fresh?: string,
   ) {
+    if (mode !== "jump") this.restoreAnchor = undefined;
     const ticket = ++this.epoch;
     this.busy = true;
     try {
@@ -801,10 +810,17 @@ export class Timeline extends PureComponent<Props, State> {
   }
   newest = (fresh?: string) =>
     this.load(() => latest(this.props.db, this.props.kind), "end", undefined, fresh);
-  jump = (row: Head) => {
+  jump = (row: Head, restore?: Anchor) => {
+    this.restoreAnchor = restore;
     this.target = row;
     return this.load(() => around(this.props.db, row, this.props.kind), "jump", row.event.message);
   };
+  async restorePosition(anchor: Anchor) {
+    const ticket = this.epoch;
+    const row = await this.props.db.head(anchor.id).catch((err) => this.props.error(describe(err)));
+    if (!row || this.disposed || ticket !== this.epoch) return;
+    await this.jump(row, anchor);
+  }
   adjacent = (newer: boolean) =>
     this.load(() => extend(this.props.db, this.state, newer, this.props.kind), "keep");
   changed = ({ messages }: Notice) => {

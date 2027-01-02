@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore, useState, type ReactNode, type FormEvent } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { d, t } from "../design/tokens.stylex";
-import { Sheet } from "./controls";
+import { Panel } from "./controls";
 import { BackupPanel } from "./BackupPanel";
 import { describe } from "./stream";
 import type { Journal } from "./store";
@@ -34,6 +34,11 @@ function checked(pair: Pairing) {
 // Authentication is opt-in per window. Only the identity and cursors are
 // durable. No vault key, pairing, export or agent message crosses over.
 export class JournalConnection {
+  draftAddress = "";
+  rememberAddress(value: string) {
+    // Only remember the origin being typed, never URL credentials or parameters.
+    this.draftAddress = /^https?:\/\/[^/?#@]*\/?$/i.test(value) ? value : "";
+  }
   private pair?: Pairing;
   private life?: AbortController;
   private pass?: AbortController;
@@ -241,6 +246,7 @@ export function Pair({
     earlier: boolean;
   }>();
   const [message, warn] = useState("");
+  const [review, confirm] = useState<Pairing>();
   const [joining, join] = useState(false);
   const [publishing, publish] = useState(false);
   useEffect(() => {
@@ -282,16 +288,23 @@ export function Pair({
       origin = data.get("address"),
       token = data.get("key");
     try {
-      wire.connect({
-        address: typeof origin === "string" ? origin : "",
-        token: typeof token === "string" ? token : "",
-        restored: counts?.restored,
-      });
-      join(false);
+      confirm(
+        checked({
+          address: typeof origin === "string" ? origin : "",
+          token: typeof token === "string" ? token : "",
+          restored: counts?.restored,
+        }),
+      );
       warn("");
     } catch (err) {
       warn(describe(err));
     }
+  };
+  const leave = () => {
+    warn("");
+    if (review) confirm(undefined);
+    else if (joining) join(false);
+    else close();
   };
   const address = state.address;
   const summary = (badge?: ReactNode) => (
@@ -316,7 +329,7 @@ export function Pair({
     </div>
   );
   return (
-    <Sheet title="Sync & backup" mobile={mobile} close={publishing ? undefined : close}>
+    <Panel title="Sync & backup" mobile={mobile} close={publishing ? undefined : leave}>
       <div {...stylex.props(s.area)}>
         {joining && summary()}
         {(message || state.message) && (
@@ -357,53 +370,90 @@ export function Pair({
             </div>
           </>
         ) : joining ? (
-          <form {...stylex.props(s.form)} onSubmit={submit} autoComplete="off">
-            <label {...stylex.props(s.small)}>
-              Journal hub
-              <input
-                {...stylex.props(s.input)}
-                name="address"
-                type="url"
-                spellCheck={false}
-                placeholder="https://"
-                defaultValue={native?.journalOrigin ?? ""}
-                readOnly={!!native}
-                required
-              />
-            </label>
-            <label {...stylex.props(s.small)}>
-              Pairing key
-              <input
-                {...stylex.props(s.input)}
-                name="key"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                required
-              />
-            </label>
-            <p {...stylex.props(s.hint)}>
-              This window syncs the whole Journal, including changes from other windows. Use a hub
-              you trust with all versions and original files.
-            </p>
-            <div {...stylex.props(s.row)}>
-              <button
-                type="button"
-                {...stylex.props(s.key)}
-                onClick={() => {
-                  join(false);
-                  warn("");
-                }}
-              >
-                Cancel
-              </button>
-              <button type="submit" {...stylex.props(s.key, s.primary)} disabled={!counts}>
-                Connect and sync
-              </button>
+          <>
+            {review && (
+              <div {...stylex.props(s.form)}>
+                <strong>Connect to {review.address}?</strong>
+                <p {...stylex.props(s.hint)}>
+                  Sync all Journal entries, revisions and original files in both directions. This
+                  includes future entries. Notes stay separate.
+                </p>
+                <div {...stylex.props(s.row)}>
+                  <button {...stylex.props(s.key)} onClick={leave}>
+                    Back to setup
+                  </button>
+                  <button
+                    {...stylex.props(s.key, s.primary)}
+                    onClick={() => {
+                      try {
+                        wire.connect(review);
+                        confirm(undefined);
+                        join(false);
+                        warn("");
+                      } catch (err) {
+                        warn(describe(err));
+                      }
+                    }}
+                  >
+                    Connect and sync
+                  </button>
+                </div>
+              </div>
+            )}
+            <div hidden={!!review}>
+              <form {...stylex.props(s.form)} onSubmit={submit} autoComplete="off">
+                <label {...stylex.props(s.small)}>
+                  Journal hub
+                  <input
+                    {...stylex.props(s.input)}
+                    name="address"
+                    type="url"
+                    spellCheck={false}
+                    placeholder="https://"
+                    defaultValue={native?.journalOrigin ?? wire.draftAddress}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      wire.rememberAddress(value);
+                    }}
+                    readOnly={!!native}
+                    required
+                  />
+                </label>
+                <label {...stylex.props(s.small)}>
+                  Pairing key
+                  <input
+                    {...stylex.props(s.input)}
+                    name="key"
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    required
+                  />
+                </label>
+                <p {...stylex.props(s.hint)}>
+                  This window syncs the whole Journal, including changes from other windows. Use a
+                  hub you trust with all versions and original files.
+                </p>
+                <div {...stylex.props(s.row)}>
+                  <button
+                    type="button"
+                    {...stylex.props(s.key)}
+                    onClick={() => {
+                      join(false);
+                      warn("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" {...stylex.props(s.key, s.primary)} disabled={!counts}>
+                    Review connection
+                  </button>
+                </div>
+              </form>
             </div>
-          </form>
+          </>
         ) : null}
       </div>
-    </Sheet>
+    </Panel>
   );
 }

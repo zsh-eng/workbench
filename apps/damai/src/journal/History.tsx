@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Copy, Download, History as Clock, PenLine, Reply } from "lucide-react";
+import { Copy } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
-import { saveAs } from "../vault/transfer";
-import { Icon, Option, Sheet } from "./controls";
+
+import { Icon, Panel } from "./controls";
 import { type JournalEvent } from "./model";
 import { type Journal } from "./store";
 import { revisionTime, describe } from "./stream";
@@ -20,7 +20,9 @@ const s = stylex.create({
     lineHeight: "1.5",
     fontVariantNumeric: "tabular-nums",
   },
+  compare: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,174px),1fr))" },
   block: {
+    minWidth: 0,
     margin: "2px 5px 8px",
     padding: 11,
     borderRadius: 12,
@@ -58,21 +60,17 @@ export function History({
   mobile,
   close,
   edit,
-  reply,
   preview,
-  expanded = false,
 }: {
   db: Journal;
   id: string;
   mobile: boolean;
   close: () => void;
   edit: (e: JournalEvent, parents?: JournalEvent[]) => void;
-  reply?: (row: JournalEvent) => boolean;
   preview: (target: Target) => void;
-  expanded?: boolean;
 }) {
   const [data, set] = useState<{ rows: JournalEvent[]; tips: JournalEvent[] }>();
-  const [all, show] = useState(expanded);
+  const [compare, toggle] = useState(false);
   const [error, report] = useState("");
   const fail = (e: unknown) => report(describe(e));
   useEffect(() => {
@@ -97,37 +95,8 @@ export function History({
     await navigator.clipboard.writeText(text);
     close();
   };
-  const copyEntry = async (e: JournalEvent) =>
-    copy(e.body.kind === "document" ? await db.markdown(e) : e.body.text);
-  const save = async (item: JournalEvent) => {
-    const body = item.body;
-    if (body.kind === "place" || body.kind === "text") return;
-    const files =
-      body.kind === "photos"
-        ? body.photos.map((p) => ({ file: p.file, name: p.name }))
-        : [
-            {
-              file: body.file,
-              name:
-                body.kind === "document"
-                  ? body.title + ".md"
-                  : "Recording." +
-                    (body.file.type === "audio/mp4"
-                      ? "m4a"
-                      : body.file.type === "audio/ogg"
-                        ? "ogg"
-                        : "webm"),
-            },
-          ];
-    for (const entry of files) {
-      const blob = await db.object(entry.file);
-      if (!blob) throw Error("The original file hasn’t downloaded yet.");
-      if (!(await saveAs(blob, entry.name.replace(/[\p{Cc}/\\?%*:|"<>]/gu, "-")))) return;
-    }
-    close();
-  };
   return (
-    <Sheet mobile={mobile} title={all ? "Entry history" : "Entry"} close={close}>
+    <Panel mobile={mobile} title="Entry history" close={close}>
       <div {...stylex.props(s.content)}>
         {error && (
           <div {...stylex.props(s.error)} role="alert">
@@ -142,108 +111,96 @@ export function History({
                 Choose a version to edit. All versions stay in history.
               </div>
             )}
-            {(all || conflict ? data.rows : [latest]).map((row, i) => {
-              const body = row.body;
-              const transcript = body.kind === "voice" ? body.transcript : undefined;
-              const label =
-                body.kind === "place"
-                  ? body.label || "Location"
-                  : body.kind === "photos"
-                    ? body.photos[0].name
-                    : body.kind === "voice"
-                      ? "Voice message"
-                      : "";
-              const selected = data.tips.includes(row);
-              return (
-                <div key={row.id} {...stylex.props(s.block)}>
-                  <div {...stylex.props(s.label)}>
-                    {revisionTime(row)}
-                    {selected && (i ? " · Concurrent edit" : all || conflict ? " · Current" : "")}
-                  </div>
-                  <div {...stylex.props(s.body)}>
-                    {body.kind === "document" ? (
-                      <button
-                        {...stylex.props(s.excerpt)}
-                        onClick={() => preview({ row, readOnly: true })}
+            {conflict && (
+              <button {...stylex.props(s.resolve)} onClick={() => toggle(!compare)}>
+                {compare ? "All revisions" : "Compare current edits"}
+              </button>
+            )}
+            <div {...stylex.props(compare && conflict && s.compare)}>
+              {(compare && conflict ? data.tips : data.rows).map((row, i) => {
+                const body = row.body;
+                const transcript = body.kind === "voice" ? body.transcript : undefined;
+                const label =
+                  body.kind === "place"
+                    ? body.label || "Location"
+                    : body.kind === "photos"
+                      ? body.photos[0].name
+                      : body.kind === "voice"
+                        ? "Voice message"
+                        : "";
+                const selected = data.tips.includes(row);
+                return (
+                  <div key={row.id} {...stylex.props(s.block)}>
+                    <div {...stylex.props(s.label)}>
+                      <time
+                        dateTime={new Date(row.editedAt).toISOString()}
+                        title={
+                          new Date(row.editedAt).toISOString() +
+                          " · UTC" +
+                          (row.offset < 0 ? "−" : "+") +
+                          String(Math.floor(Math.abs(row.offset) / 60)).padStart(2, "0") +
+                          ":" +
+                          String(Math.abs(row.offset) % 60).padStart(2, "0")
+                        }
                       >
-                        <span {...stylex.props(s.title)}>{body.title}</span>
-                        {body.text}
+                        {revisionTime(row)}
+                        {row.source && !row.parents.length ? " · Telegram" : ""}
+                      </time>
+                      {selected && (i ? " · Concurrent edit" : " · Current")}
+                    </div>
+                    <div {...stylex.props(s.body)}>
+                      {body.kind === "document" ? (
+                        <button
+                          {...stylex.props(s.excerpt)}
+                          onClick={() =>
+                            preview({
+                              row,
+                              readOnly: true,
+                              parents: conflict && !selected ? undefined : data.tips,
+                            })
+                          }
+                        >
+                          <span {...stylex.props(s.title)}>{body.title}</span>
+                          {body.text}
+                        </button>
+                      ) : (
+                        body.text || label
+                      )}
+                    </div>
+                    {transcript?.trim() && (
+                      <>
+                        <div {...stylex.props(s.transcript)}>
+                          Transcript
+                          <Icon
+                            glyph={Copy}
+                            size={15}
+                            label="Copy transcript"
+                            onClick={() => void copy(transcript).catch(fail)}
+                          />
+                        </div>
+                        <div
+                          role="region"
+                          aria-label="Transcript"
+                          tabIndex={0}
+                          dir="auto"
+                          {...stylex.props(s.body)}
+                        >
+                          {transcript}
+                        </div>
+                      </>
+                    )}
+                    {(conflict ? selected : i > 0) && (
+                      <button {...stylex.props(s.resolve)} onClick={() => edit(row, data.tips)}>
+                        Edit from here
                       </button>
-                    ) : (
-                      body.text || label
                     )}
                   </div>
-                  {transcript?.trim() && (
-                    <>
-                      <div {...stylex.props(s.transcript)}>
-                        Transcript
-                        <Icon
-                          glyph={Copy}
-                          size={15}
-                          label="Copy transcript"
-                          onClick={() => void copy(transcript).catch(fail)}
-                        />
-                      </div>
-                      <div
-                        role="region"
-                        aria-label="Transcript"
-                        tabIndex={0}
-                        dir="auto"
-                        {...stylex.props(s.body)}
-                      >
-                        {transcript}
-                      </div>
-                    </>
-                  )}
-                  {conflict && selected && (
-                    <button {...stylex.props(s.resolve)} onClick={() => edit(row, data.tips)}>
-                      Edit from here
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-            {!all && reply && (
-              <Option
-                glyph={Reply}
-                label="Reply"
-                onClick={() => {
-                  if (reply(latest)) close();
-                  else report("Finish the current Journal action before replying.");
-                }}
-              />
-            )}
-            {!all && !conflict && (
-              <Option
-                glyph={PenLine}
-                label={
-                  latest.body.kind === "document"
-                    ? "Edit document"
-                    : latest.body.kind === "text"
-                      ? "Edit"
-                      : "Edit caption"
-                }
-                onClick={() => edit(latest)}
-              />
-            )}
-            {!all && <Option glyph={Clock} label="History" onClick={() => show(true)} />}
-            {!all && (latest.body.text || latest.body.kind === "document") && (
-              <Option
-                glyph={Copy}
-                label="Copy text"
-                onClick={() => void copyEntry(latest).catch(fail)}
-              />
-            )}
-            {!all && latest.body.kind !== "text" && latest.body.kind !== "place" && (
-              <Option
-                glyph={Download}
-                label={latest.body.kind === "document" ? "Export Markdown" : "Save original"}
-                onClick={() => void save(latest).catch(fail)}
-              />
-            )}
+                );
+              })}
+            </div>
           </>
         )}
       </div>
-    </Sheet>
+    </Panel>
   );
 }

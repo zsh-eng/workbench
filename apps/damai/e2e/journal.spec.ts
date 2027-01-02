@@ -118,7 +118,7 @@ test("a private timeline keeps dates, captions, named Markdown, drafts and prior
   await expect(rows(app).first().locator("time")).toHaveAttribute("datetime", date!);
   await button(app, "Edited · Entry history").click();
   await button(app, "History").click();
-  const history = app.getByRole("dialog", { name: "Entry history" });
+  const history = app.getByRole("region", { name: "Entry history" });
   await expect(history).toContainText(sample);
   await expect(history).toContainText("The night ferry.");
   await button(app, "Close").click();
@@ -159,7 +159,10 @@ test("a private timeline keeps dates, captions, named Markdown, drafts and prior
   await expect(button(app, "Open Tide log")).toBeVisible();
   await button(app, "Open Tide log").click();
   await button(app, "Document history").click();
-  await app.getByRole("dialog").getByText("Field notes", { exact: true }).click();
+  await app
+    .getByRole("region", { name: "Entry history" })
+    .getByText("Field notes", { exact: true })
+    .click();
   await expect(doc(app)).toHaveAttribute("contenteditable", "false");
   await expect(title(app)).toHaveValue("Field notes");
   await expect(doc(app)).toContainText("Three knocks");
@@ -309,7 +312,7 @@ test("date navigation follows the recorded day outside the loaded window and kee
   await dailyDocuments(app);
   const open = button(app, "Jump to date");
   await open.click();
-  const cal = app.getByRole("dialog", { name: "Jump to date" });
+  const cal = app.getByRole("region", { name: "Jump to date" });
   const date = (iso: string) => cal.locator('[data-day="' + iso + '"]');
   await cal.getByLabel("Year", { exact: true }).selectOption("2024");
   await cal.getByLabel("Month", { exact: true }).selectOption("1");
@@ -398,7 +401,7 @@ test("another window's newer draft and an independent revision both survive a se
   const reopen = async () => {
     await rows(app).first().getByRole("button", { name: "Entry actions" }).click();
     await button(app, "Edit").click();
-    await expect(app.getByRole("dialog", { name: "Resume your draft?" })).toContainText("North");
+    await expect(app.getByRole("region", { name: "Resume your draft?" })).toContainText("North");
   };
   await reopen();
   await button(app, "Cancel").click();
@@ -412,7 +415,7 @@ test("another window's newer draft and an independent revision both survive a se
   await button(app, "Save edit").click();
   await expect(rows(b).first()).toContainText("Concurrent edits");
   await rows(b).first().getByRole("button", { name: "Entry actions" }).click();
-  const versions = b.getByRole("dialog");
+  const versions = b.getByRole("region", { name: "Entry history" });
   await expect(versions).toContainText("North");
   await expect(versions).toContainText("South");
   await versions.getByRole("button", { name: "Edit from here" }).first().click();
@@ -428,7 +431,7 @@ test("another window's newer draft and an independent revision both survive a se
   await button(app, "Edited · Entry history").click();
   await button(app, "History").click();
   for (const text of ["One", "North", "South", "Both drafts"])
-    await expect(app.getByRole("dialog")).toContainText(text);
+    await expect(app.getByRole("region", { name: "Entry history" })).toContainText(text);
   await b.close();
 });
 
@@ -451,7 +454,7 @@ test("choosing a newer document asks before replacing a local draft from another
   await expect(button(app, "Open High water")).toBeVisible();
   const review = async () => {
     await button(app, "Open High water").click();
-    await expect(app.getByRole("dialog", { name: "Resume your draft?" })).toContainText("My notes");
+    await expect(app.getByRole("region", { name: "Resume your draft?" })).toContainText("My notes");
   };
   await review();
   await button(app, "Resume draft").click();
@@ -459,13 +462,14 @@ test("choosing a newer document asks before replacing a local draft from another
   await button(app, "Back to Journal").click();
   await review();
   await button(app, "Replace draft").click();
+  await button(app, "Discard and replace").click();
   await expect(title(app)).toHaveValue("High water");
   await expect(doc(app)).toContainText("The water rose.");
   await button(app, "Back to Journal").click();
   await button(app, "Open High water").click();
   await expect(title(app)).toHaveValue("High water");
   await button(app, "Document history").click();
-  const history = app.getByRole("dialog");
+  const history = app.getByRole("region", { name: "Entry history" });
   await expect(history).toContainText("Jetty");
   await expect(history).toContainText("High water");
   await expect(history).not.toContainText("My notes");
@@ -569,7 +573,7 @@ for (const titleEdit of [true, false])
     await button(app, "Back to Journal").click();
     await expect(rows(app).first()).toContainText("Concurrent edits");
     const actions = rows(app).first().getByRole("button", { name: "Entry actions" });
-    const versions = app.getByRole("dialog");
+    const versions = app.getByRole("region", { name: "Entry history" });
     const from = async (text: string) => {
       const item = versions.getByText(text, { exact: true }).locator("../../..");
       await item.getByRole("button", { name: "Edit from here" }).click();
@@ -586,6 +590,7 @@ for (const titleEdit of [true, false])
     await button(app, "Document history").click();
     await from("South");
     await button(app, "Replace draft").click();
+    await button(app, "Discard and replace").click();
     await expect(title(app)).toHaveValue("South", { timeout: 2300 });
     const kept = titleEdit ? "Decided" : "South";
     if (titleEdit) await title(app).fill(kept);
@@ -1124,7 +1129,7 @@ test("a delayed day jump never replaces the next filter", async ({ app }) => {
   await send(app, "The tide is turning");
   const id = await rows(app).first().getAttribute("data-message");
   await button(app, "Jump to date").click();
-  const grid = app.getByRole("dialog", { name: "Jump to date" });
+  const grid = app.getByRole("region", { name: "Jump to date" });
   const date = grid.locator("button[data-day]:has(span)").first();
   await expect(date).toBeVisible();
   // Choose the day, then hold its fresh anchor during the bounded read around it.

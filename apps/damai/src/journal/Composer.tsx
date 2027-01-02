@@ -391,7 +391,7 @@ export function Composer({
     resize();
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
-  }, [field, text, active, recording]);
+  }, [field, text, active, recording, reply]);
   useEffect(() => {
     if (!active) return;
     const escape = (e: Event) => {

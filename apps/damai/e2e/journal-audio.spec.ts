@@ -174,7 +174,7 @@ test("saved speech folds without replacing playback and stays separate from capt
 
   await actions.click();
   await button(app, "History").click();
-  const history = app.getByRole("dialog", { name: "Entry history" });
+  const history = app.getByRole("region", { name: "Entry history" });
   await expect(history.getByText(transcript, { exact: true })).toHaveCount(2);
   await app.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", {

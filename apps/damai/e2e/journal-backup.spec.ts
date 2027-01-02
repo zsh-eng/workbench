@@ -14,7 +14,7 @@ import {
   browse,
 } from "./journal-steps";
 
-const sync = (page: Page) => page.getByRole("dialog", { name: "Sync & backup" });
+const sync = (page: Page) => page.getByRole("region", { name: "Sync & backup" });
 async function openBackup(p: Page) {
   await browse(p, "Sync & backup");
   await expect(sync(p)).toBeVisible();
@@ -109,7 +109,7 @@ test("a saved Journal opens without a hub in a new profile, including edits, a d
     await expect(button(reader, "View Jetty.png")).toBeEnabled();
     await button(reader, "Edited · Entry history").click();
     await button(reader, "History").click();
-    await expect(reader.getByRole("dialog", { name: "Entry history" })).toContainText(
+    await expect(reader.getByRole("region", { name: "Entry history" })).toContainText(
       "Before sunrise.",
     );
     await button(reader, "Close").click();

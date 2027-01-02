@@ -222,9 +222,11 @@ const moment = new Intl.DateTimeFormat(undefined, {
   hour: "numeric",
   minute: "2-digit",
   second: "2-digit",
+  timeZone: "UTC",
 });
 export const timeOf = (event: JournalEvent) => hm.format(event.createdAt + event.offset * 60000);
-export const revisionTime = (event: JournalEvent) => moment.format(event.editedAt);
+export const revisionTime = (event: JournalEvent) =>
+  moment.format(event.editedAt + event.offset * 60000);
 export const dayLabel = (iso: string, today: string) => {
   if (iso === today) return "Today";
   if (Date.parse(today) - Date.parse(iso) === 86400000) return "Yesterday";

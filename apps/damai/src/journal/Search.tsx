@@ -119,6 +119,7 @@ export function Search({
   jump: (h: Head) => void;
   close: () => void;
 }) {
+  const [selected, select] = useState<string>();
   const [query, update] = useState("");
   const [matches, show] = useState<{
     query: string;
@@ -186,13 +187,21 @@ export function Search({
           value={query}
           {...stylex.props(s.input)}
           onChange={(e) => {
+            select(undefined);
             update(e.currentTarget.value);
             limit(75);
             if (panel.current) panel.current.scrollTop = 0;
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && current && matches.hits.length && !composingKey(e.nativeEvent))
+            if (
+              e.key === "Enter" &&
+              current &&
+              matches.hits.length &&
+              !composingKey(e.nativeEvent)
+            ) {
+              select(matches.hits[0].head.event.message);
               jump(matches.hits[0].head);
+            }
           }}
         />
         <Icon label="Close search" glyph={X} onClick={close} />
@@ -203,7 +212,15 @@ export function Search({
         )}
         {current &&
           matches.hits.map(({ head, excerpt: detail, highlight }) => (
-            <button key={head.event.message} {...stylex.props(s.item)} onClick={() => jump(head)}>
+            <button
+              key={head.event.message}
+              {...stylex.props(s.item)}
+              data-search-hit={selected === head.event.message}
+              onClick={() => {
+                select(head.event.message);
+                jump(head);
+              }}
+            >
               <span {...stylex.props(s.col)}>
                 {head.event.body.kind === "document" && (
                   <span {...stylex.props(s.strong)}>
