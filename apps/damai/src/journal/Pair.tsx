@@ -1,3 +1,4 @@
+import { draftHubAddress } from "../hub-address";
 import { useEffect, useSyncExternalStore, useState, type ReactNode, type FormEvent } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { d, t } from "../design/tokens.stylex";
@@ -36,8 +37,7 @@ function checked(pair: Pairing) {
 export class JournalConnection {
   draftAddress = "";
   rememberAddress(value: string) {
-    // Only remember the origin being typed, never URL credentials or parameters.
-    this.draftAddress = /^https?:\/\/[^/?#@]*\/?$/i.test(value) ? value : "";
+    this.draftAddress = draftHubAddress(value);
   }
   private pair?: Pairing;
   private life?: AbortController;

@@ -1,3 +1,4 @@
+import { draftHubAddress } from "../hub-address";
 import {
   useLayoutEffect,
   useMemo,
@@ -961,7 +962,7 @@ function Connection({ c, state }: Props) {
                 spellCheck={false}
                 autoComplete="off"
                 onChange={(e) => {
-                  addresses.set(c, e.target.value);
+                  addresses.set(c, draftHubAddress(e.target.value));
                   change(e.target.value);
                   verify(undefined);
                   secret("");

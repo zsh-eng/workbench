@@ -58,6 +58,11 @@ test("vault setup keeps drafts and drops pairing secrets when leaving the page",
   await go("Sync and agents");
   await expect(address).toHaveValue("https://example.invalid");
   await expect(keyField).toHaveValue("");
+  await address.fill("https://alice:secret@example.invalid/");
+  await key(app, "Escape");
+  await key(app, "Mod+,");
+  await go("Sync and agents");
+  await expect(address).toHaveValue("");
 });
 
 test("menus toggle in place and support keyboard navigation and focus return", async ({ app }) => {
