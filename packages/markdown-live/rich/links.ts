@@ -247,6 +247,29 @@ function linkElement(event: MouseEvent | KeyboardEvent) {
     : null;
 }
 
+export function completionMenu(...sources: CompletionSource[]) {
+  const whileOpen = (run: (view: EditorView) => boolean) => (view: EditorView) =>
+    !view.composing && completionStatus(view.state) === "active" && run(view);
+  return [
+    autocompletion({
+      override: sources,
+      activateOnTypingDelay: 55,
+      maxRenderedOptions: 10,
+      interactionDelay: 0,
+      icons: false,
+    }),
+    Prec.highest(
+      keymap.of([
+        { key: "Tab", run: whileOpen(acceptCompletion) },
+        { key: "Enter", run: whileOpen(acceptCompletion) },
+        { key: "Escape", run: whileOpen(closeCompletion) },
+        { key: "Ctrl-j", run: whileOpen(moveCompletionSelection(true)) },
+        { key: "Ctrl-k", run: whileOpen(moveCompletionSelection(false)) },
+      ]),
+    ),
+  ];
+}
+
 export function navigation(api: LiveApi) {
   const follow = (split: boolean) => (view: EditorView) => {
     if (view.composing) return false;
@@ -255,26 +278,9 @@ export function navigation(api: LiveApi) {
     api.follow(ref.target, ref.syntax, split);
     return true;
   };
-  const whileOpen = (run: (view: EditorView) => boolean) => (view: EditorView) =>
-    !view.composing && completionStatus(view.state) === "active" && run(view);
   return [
-    autocompletion({
-      override: [wikiCompletion(api)],
-      activateOnTypingDelay: 55,
-      maxRenderedOptions: 10,
-      interactionDelay: 0,
-      icons: false,
-    }),
-    Prec.highest(
-      keymap.of([
-        { key: "Mod-Enter", run: follow(false), shift: follow(true) },
-        { key: "Tab", run: whileOpen(acceptCompletion) },
-        { key: "Enter", run: whileOpen(acceptCompletion) },
-        { key: "Escape", run: whileOpen(closeCompletion) },
-        { key: "Ctrl-j", run: whileOpen(moveCompletionSelection(true)) },
-        { key: "Ctrl-k", run: whileOpen(moveCompletionSelection(false)) },
-      ]),
-    ),
+    completionMenu(wikiCompletion(api), ...(api.completions ?? [])),
+    Prec.highest(keymap.of([{ key: "Mod-Enter", run: follow(false), shift: follow(true) }])),
     EditorView.domEventHandlers({
       keydown(event, view) {
         const el = linkElement(event);

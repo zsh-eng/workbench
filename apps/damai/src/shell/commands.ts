@@ -4,6 +4,7 @@ import {
   BookOpen,
   Braces,
   CalendarDays,
+  ListTodo,
   ChevronsLeftRight,
   ChevronsDownUp,
   Columns2,
@@ -236,6 +237,15 @@ export const commands = [
   ),
   command("Layout", "view.theme", "Toggle light or dark", Moon, undefined, "colour theme"),
   command("Layout", "view.system", "Follow system theme", Sun),
+  command(
+    "Writing",
+    "editor.task",
+    "Toggle checkbox",
+    ListTodo,
+    "Mod+Shift+9",
+    "task to-do list check off",
+    "note",
+  ),
   command("Writing", "editor.find", "Find in note", ScanSearch, "Mod+f", "search replace", "note"),
   command(
     "Writing",

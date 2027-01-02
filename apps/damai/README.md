@@ -69,6 +69,11 @@ PDF views remember the page, zoom and pan until the file changes.
 | ⌘ ⇧ M     | Zoom the active pane or restore the split.                      |
 | ⌘ ,       | Choose appearance, Vim, shortcuts, vaults or sync.              |
 
+On a blank line, type `/` to insert a Markdown block. Type a name to narrow
+the list, then use Return or Tab. Escape leaves the text alone. Vim's Normal
+mode keeps `/` for search. Use ⌘ Shift 9 to turn a line into a task or
+check it off. The shortcut works on a selection of lines too.
+
 Use **Open files** in Commands to import files from disk.
 
 If the browser handles a split shortcut itself, try `⌘ \` or `⌘ ⇧ \` on Mac.

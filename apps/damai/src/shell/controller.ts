@@ -1,3 +1,5 @@
+import { EditorView } from "@codemirror/view";
+import { toggleTask } from "../editor/blocks";
 import { formatEditor } from "../editor/format";
 import { composingKey } from "../design/platform";
 import { getCM } from "@workbench/markdown-editor";
@@ -95,6 +97,7 @@ export class Controller extends Files {
       if (
         this.w.state.journal &&
         (cmd.needs ||
+          cmd.id.startsWith("editor.") ||
           cmd.id.startsWith("pane.") ||
           cmd.id.startsWith("tab.") ||
           cmd.id.startsWith("focus.") ||
@@ -104,7 +107,10 @@ export class Controller extends Files {
       if (cmd.id === "pane.remove" && this.w.state.layout.root.type === "pane") return [];
       if (cmd.id === "note.attach" && (entry?.id !== this.w.active || this.settings.reading))
         return [];
-      if (cmd.id.startsWith("editor.format") && (this.settings.reading || this.w.state.mobile))
+      if (
+        (cmd.id === "editor.task" || cmd.id.startsWith("editor.format")) &&
+        (this.settings.reading || this.w.state.mobile)
+      )
         return [];
       return [this.show(cmd.id, entry)];
     });
@@ -200,7 +206,7 @@ export class Controller extends Files {
         if (
           id &&
           (id === "view.journal" ||
-            (["view.sidebar", "view.commands", "view.quickOpen"].includes(id) &&
+            (["view.sidebar", "view.commands", "view.quickOpen", "editor.task"].includes(id) &&
               !s.mobile &&
               !document.querySelector("dialog[open]")))
         ) {
@@ -304,7 +310,7 @@ export class Controller extends Files {
     )
       return;
     if (
-      id.startsWith("editor.format") &&
+      (id === "editor.task" || id.startsWith("editor.format")) &&
       (!editor || !this.view || this.view.state.readOnly || s.mobile)
     )
       return;
@@ -367,6 +373,12 @@ export class Controller extends Files {
         hint: undefined,
       });
       if (!next) this.resumeVim();
+      return;
+    }
+    if (s.journal && !s.mobile && id === "editor.task") {
+      const target = document.activeElement?.closest<HTMLElement>(".cm-content");
+      const view = target && EditorView.findFromDOM(target);
+      if (view) toggleTask(view);
       return;
     }
     if (s.journal && !s.mobile && (id === "view.commands" || id === "view.quickOpen")) {
@@ -550,11 +562,13 @@ export class Controller extends Files {
         return toSettings("vault");
       case "file.open":
         return this.choose();
+      case "editor.task":
       case "editor.formatCode":
       case "editor.formatNote": {
         const view = this.view;
         if (!view || s.mobile || settings.reading || entry?.id !== w.active) return;
         if (!view.hasFocus) this.bring(s.layout);
+        if (id === "editor.task") return toggleTask(view);
         return formatEditor(view, id === "editor.formatCode");
       }
       case "editor.save":

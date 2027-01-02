@@ -1,12 +1,16 @@
+import type { CompletionSource } from "@codemirror/autocomplete";
 import type { EditorState, Extension } from "@codemirror/state";
 import { blockPreview } from "./rich/blocks";
 import { inlinePreview } from "./rich/inline";
 import { navigation } from "./rich/links";
 import { previewTheme } from "./rich/theme";
 
+export { completionMenu } from "./rich/links";
+
 type Syntax = "wiki" | "markdown";
 
 export type LiveApi = {
+  completions?: CompletionSource[];
   /** Host-owned metadata must stay literal, including when editing its source. */
   proseStart?: (state: EditorState) => number;
   diagram?: (body: HTMLElement, code: string, signal: AbortSignal) => void;

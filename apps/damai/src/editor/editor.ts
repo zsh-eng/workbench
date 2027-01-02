@@ -42,7 +42,8 @@ import { appleWriteAtPoint } from "../design/platform";
 import { agentLayers } from "./agent-layer";
 import { header, headerText, liveProperties, showProperties } from "./header";
 import { mirrored } from "./documents";
-import { livePreview } from "@workbench/markdown-live/live";
+import { blockCompletion, quickBlock } from "./blocks";
+import { livePreview, completionMenu } from "@workbench/markdown-live/live";
 import { markdownInput, markdownSupport } from "@workbench/markdown-live/markdown";
 
 import { editableMarkdown } from "@workbench/markdown-live/fences";
@@ -161,6 +162,12 @@ const markdownKeys: KeyBinding[] = [
   { key: "Shift-Tab", run: (v) => indentLess(v) },
 ];
 const writing = () => [
+  Prec.highest(
+    keymap.of([
+      { key: "Enter", run: quickBlock },
+      { key: "Tab", run: quickBlock },
+    ]),
+  ),
   markdownInput,
   closeBrackets(),
   keymap.of([
@@ -209,15 +216,16 @@ export function writer(
     mode = new Compartment(),
     rich = new Compartment();
   const properties = liveProperties(c.w.error);
+  const native = !!appleWriteAtPoint();
+  const touch = matchMedia("(pointer:coarse)").matches;
   const local = livePreview({
     ...c.live(entry),
+    completions: touch || native ? [] : [blockCompletion],
     proseStart: (state) => {
       const prefix = state.field(header);
       return prefix ? prefix.length + 1 : 0;
     },
   });
-  const native = !!appleWriteAtPoint();
-  const touch = matchMedia("(pointer:coarse)").matches;
   // readOnly prevents browser input but individual commands and extensions
   // can still dispatch transactions. Keep incoming vault edits in sync.
   const reading = [
@@ -236,7 +244,11 @@ export function writer(
             writing(),
           ];
   const formatted = (s: SettingsValue) =>
-    s.live || s.reading ? [local, showProperties.of(true)] : [];
+    s.live || s.reading
+      ? [local, showProperties.of(true)]
+      : touch || native
+        ? []
+        : completionMenu(blockCompletion);
   let current = c.settings;
   let timer: number | undefined;
   const prefix = !initial && (current.live || current.reading) ? headerText(buffer.doc) : "";
@@ -419,7 +431,7 @@ export function journalWriter(
   );
   const configured = (s: SettingsValue, phone: boolean) => [
     options({ ...s, reading: readOnly, wrap: true, lineNumbers: false }, "Document body"),
-    !phone && !readOnly ? [s.vim ? vim : [], editorSelection] : [],
+    !phone && !readOnly ? [s.vim ? vim : [], editorSelection, completionMenu(blockCompletion)] : [],
     s.live || readOnly ? rich : [],
     phone ? markdownSupport : editableMarkdown,
   ];

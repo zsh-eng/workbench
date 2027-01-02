@@ -118,6 +118,8 @@ test("Journal keeps its draft across command and file palettes until a file is c
   await draft.fill("On the way");
   await key(app, "Mod+p");
   await expect(app.getByPlaceholder("Type a command…")).toBeFocused();
+  await field(app).fill("Save changes");
+  await expect(app.getByRole("option").filter({ hasText: "Save changes" })).toHaveCount(0);
   await key(app, "Escape");
   await expect(draft).toHaveValue("On the way");
   await key(app, "Mod+o");
