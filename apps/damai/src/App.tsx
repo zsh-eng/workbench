@@ -24,7 +24,7 @@ import { Divider, Panes } from "./shell/Panes";
 import { Sidebar } from "./shell/Sidebar";
 import { Inspector } from "./shell/Inspector";
 import { Lightbox } from "./shell/Lightbox";
-import { Layers } from "./shell/Layer";
+import { destination, Layers } from "./shell/Layer";
 import { defaultRail, type State } from "./shell/workspace";
 
 // Keep the code split and the mounted workspace after first use. A tab
@@ -62,7 +62,7 @@ const s = stylex.create({
     paddingLeft: "env(safe-area-inset-left)",
     paddingRight: "env(safe-area-inset-right)",
     display: "flex",
-    flexDirection: "column",
+    flexDirection: "row",
   },
   parked: { visibility: "hidden", pointerEvents: "none" },
   panels: { display: "flex", alignItems: "stretch", flex: "1 1 0", minWidth: 0, minHeight: 0 },
@@ -86,6 +86,7 @@ const s = stylex.create({
     paddingInline: 12,
     paddingBlock: 7,
     gap: 10,
+    flexWrap: "wrap",
     borderRadius: d.l,
     fontSize: d.ui,
     backgroundColor: t.pop,
@@ -188,10 +189,33 @@ function useViewport() {
   }, []);
   return keyboard;
 }
+function SyncFailure({ c }: { c: Controller }) {
+  const { sync } = c.w;
+  const { phase, message } = useSyncExternalStore(sync.subscribe, sync.snapshot);
+  if (phase !== "offline" && phase !== "error" && phase !== "locked") return null;
+  return (
+    <div {...stylex.props(s.note)}>
+      <span role="status" {...stylex.props(s.loose)}>
+        Notes · {message || "Sync paused"}
+      </span>
+      {phase !== "locked" && (
+        <Button xstyle={ui.accent} onClick={() => void sync.now().catch(c.w.error)}>
+          Retry
+        </Button>
+      )}
+      <Button onClick={() => c.run("view.sync")}>Settings</Button>
+    </div>
+  );
+}
 function Footer({ c, state }: { c: Controller; state: State }) {
   const { hint, transfer } = state;
   return (
     <>
+      {!hint && !transfer && !state.journal && !state.layer && !state.drawer && (
+        <div {...stylex.props(s.status, state.mobile && s.phoneStatus)}>
+          <SyncFailure c={c} />
+        </div>
+      )}
       {!!(hint || transfer) && (
         <div {...stylex.props(s.status, state.mobile && s.phoneStatus)} aria-live="polite">
           <div {...stylex.props(s.note)}>
@@ -271,9 +295,11 @@ function Panels({ c, state, children }: { c: Controller; state: State; children:
   }, []);
   type Rail = "width" | "wide";
   const [drag, preview] = useState<{ key: Rail; size: number }>();
+  const dock = destination(state);
   const visible = {
-    width: !mobile && (!!state.vaultSearch || (sidebar.open && !zen)),
-    wide: sidebar.right && !mobile && state.width >= 960 && !zen,
+    width:
+      !mobile && (!dock || state.width >= 1024) && (!!state.vaultSearch || (sidebar.open && !zen)),
+    wide: !dock && sidebar.right && !mobile && state.width >= 960 && !zen,
   };
   if (drag && !visible[drag.key]) preview(undefined);
   const width = Math.max(1, size.w);
@@ -310,7 +336,12 @@ function Panels({ c, state, children }: { c: Controller; state: State; children:
     );
   }
   return (
-    <div ref={ref} {...stylex.props(s.panels)} inert={!!drawer} aria-hidden={!!drawer}>
+    <div
+      ref={ref}
+      {...stylex.props(s.panels)}
+      inert={!!drawer || (mobile && dock)}
+      aria-hidden={!!drawer || (mobile && dock)}
+    >
       {visible.width && (
         <div {...stylex.props(s.rail)} style={{ width: leftWidth }}>
           <FilePanel c={c} state={state} />

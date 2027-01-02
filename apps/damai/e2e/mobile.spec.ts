@@ -110,6 +110,10 @@ test("phone search, file tree, note outline and editing stay usable after rotati
   await app.getByRole("option").filter({ hasText: "Field recordings" }).first().tap();
   await expect(focus(app)).toHaveAttribute("aria-label", /Field recordings.md$/);
   await expect(editor(app).locator("table")).toContainText("Tidal pool");
+  await app.evaluate(() => window.dispatchEvent(new Event("damai:back", { cancelable: true })));
+  await expect(field(app)).toHaveValue("Field recordings");
+  await expect(app.getByRole("option", { selected: true })).toContainText("Field recordings");
+  await hit("Dismiss");
   await hit("Show files");
   await expect(drawer.getByRole("treeitem", { selected: true })).toContainText("Field recordings");
   await expect(drawer.locator("kbd")).toHaveCount(0);
@@ -117,8 +121,12 @@ test("phone search, file tree, note outline and editing stay usable after rotati
   await fit(app);
   await hit("Vault menu");
   await app.getByRole("menuitem", { name: "Settings", exact: true }).tap();
-  await expect(app.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await expect(app.getByRole("complementary", { name: "Settings" })).toBeVisible();
   await fit(app);
+  await hit("Editor");
+  await expect(app.getByRole("slider", { name: "Text size" })).toBeVisible();
+  await hit("Back to Settings");
+  await expect(button(app, "Editor")).toBeFocused();
   await key(app, "Escape");
   await app.setViewportSize({ width: 852, height: 393 });
   await expect(app.locator("[data-platform]")).toHaveAttribute("data-platform", platform);
@@ -130,7 +138,7 @@ test("phone search, file tree, note outline and editing stay usable after rotati
   await app.setViewportSize({ width: 393, height: 852 });
   await hit("New note");
   await app.getByRole("textbox", { name: "New note" }).fill("After the rain");
-  await hit("Create");
+  await key(app, "Enter");
   await expect(editor(app)).toBeFocused();
   await app.keyboard.insertText("A drop fell on the roof.");
   await expect(app.getByRole("navigation", { name: "Editing" })).toBeVisible();
@@ -219,14 +227,11 @@ test("touching rows preserves taps, short drags, scrolling and both dismiss dire
   await swipe(client, app, 173, 325, 157, 1);
   await expect(drawer).toHaveCount(0);
   await button(app, "Pane actions").tap();
-  const grab = app.locator("[data-sheet-grab]");
-  await expect(grab).toBeVisible();
-  await app.locator("dialog").evaluate(async (el) => {
-    await Promise.all(el.getAnimations().map((a) => a.finished));
-  });
-  const box = (await grab.boundingBox())!;
-  await swipe(client, app, box.x + box.width / 2, box.y + box.height / 2, 2, 274);
+  const menu = app.getByRole("menu");
+  await expect(menu).toBeVisible();
   await expect(app.locator("dialog")).toHaveCount(0);
+  await app.touchscreen.tap(18, 120);
+  await expect(menu).toHaveCount(0);
 });
 
 test("touch headings and body text share the same edge before and during editing", async ({

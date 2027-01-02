@@ -75,7 +75,7 @@ test("Vim takes the first motion after reload and returning from Journal without
 
 test("enabling Vim from Settings before clicking a note starts normal mode", async ({ app }) => {
   await key(app, "Mod+,");
-  const dialog = app.getByRole("dialog", { name: "Settings" });
+  const dialog = app.getByRole("complementary", { name: "Settings" });
   await dialog.getByRole("button", { name: "Editor", exact: true }).click();
   await dialog.getByRole("switch", { name: "Vim keys" }).click();
   await key(app, "Escape");

@@ -29,7 +29,7 @@ import { Material } from "../design/Material";
 import { NativePalette, type NativePresentation } from "./NativePalette";
 import { android, composingKey } from "../design/platform";
 import { ActionIcon } from "../design/ActionIcon";
-import { Keys, fileIcon, ui } from "../design/ui";
+import { Icon, Keys, fileIcon, ui } from "../design/ui";
 import { directory, displayName } from "../vault/records";
 import { binding, commandHits } from "./commands";
 import { panes, tabSuffixes } from "./layout";
@@ -48,8 +48,7 @@ const s = stylex.create({
     // 46px header + 34px footer + 12px list padding + 22px heading.
     "--palette-row": d.row,
     "@media(pointer:coarse)": { "--palette-row": "47px" },
-    height:
-      "min(calc(114px + var(--palette-rows,10) * var(--palette-row)),calc(var(--screen,100dvh) - 90px))",
+    height: "min(calc(114px + 10 * var(--palette-row)),calc(var(--screen,100dvh) - 90px))",
     display: "flex",
     flexDirection: "column",
   },
@@ -114,8 +113,8 @@ const s = stylex.create({
   },
   mdDismiss: { height: 48, width: 48, backgroundColor: "transparent" },
   clear: {
-    height: 38,
-    width: 38,
+    height: 44,
+    width: 44,
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
@@ -149,7 +148,7 @@ const s = stylex.create({
     fontWeight: 510,
     flexGrow: 1,
     flexBasis: 0,
-    height: 34,
+    height: 44,
     textAlign: "center",
     borderRadius: 22,
     color: t.ink,
@@ -172,8 +171,8 @@ const s = stylex.create({
     flexGrow: 0,
     paddingInline: 14,
     boxShadow: "inset 0 0 0 1px var(--line)",
-    height: 38,
-    "@media(max-width:374px)": { paddingInline: 12 },
+    height: 44,
+    "@media(max-width:374px)": { paddingInline: 7 },
   },
   activeSegment: { backgroundColor: t.pop, color: t.ink, boxShadow: t.miniShadow, fontWeight: 610 },
   activeChip: { backgroundColor: t.chosen, color: t.ink, boxShadow: "none" },
@@ -388,6 +387,7 @@ export type Option = {
   nameMatch?: Span;
   chosen?: boolean;
   create?: string;
+  restore?: boolean;
 };
 function highlight(hit: SearchHit, mobile: boolean) {
   // The worker's excerpt can start halfway through a heading and end in
@@ -537,11 +537,13 @@ const Result = memo(function Result({
           </span>
         )}
       </span>
+      {row.restore && <span {...stylex.props(ui.accent)}>Restore</span>}
       {row.keymap && !mobile && <Keys chord={row.keymap} />}
     </button>
   );
 });
 
+const noResults: Option[] = [];
 type Step = -8 | -1 | 1 | 8;
 function stepIndex(index: number, count: number, step: Step) {
   return Math.abs(step) === 1
@@ -565,7 +567,13 @@ export function Palette({
   const { w } = c;
   const { mobile } = state;
   const material = android && mobile;
-  const [query, setQuery] = useState(initial ?? "");
+  const [resume] = useState(() =>
+    mobile && !native && c.mobileSearch?.file === w.active && c.mobileSearch.mode === mode
+      ? c.mobileSearch
+      : undefined,
+  );
+  const [query, setQuery] = useState(initial ?? resume?.query ?? "");
+  const restore = useRef(resume?.row);
   const [result, complete] = useState<{ key: string; revision: number; rows: Option[] }>();
   const [index, select] = useState(0);
   const field = useRef<HTMLInputElement>(null),
@@ -597,7 +605,7 @@ export function Palette({
       const data: Option[] = [];
       const match = query.trim().toLowerCase();
       const add = (file: string, pane?: string, tab?: string, suffix = "") => {
-        const entry = w.vault.entries.get(file);
+        const entry = w.entry(file);
         if (
           !entry ||
           entry.deleted !== (mode === "trash") ||
@@ -610,6 +618,7 @@ export function Palette({
           tab,
           key: (pane ?? "") + (tab ?? file),
           name: displayName(entry.path) + suffix,
+          restore: mode === "trash",
           Icon: fileIcon(entry.path),
           extra: directory(entry.path),
           chosen:
@@ -718,12 +727,19 @@ export function Palette({
     };
   }, [c, w, mode, query, queryKey, instant, state.revision]);
   const waiting = !instant && (result?.key !== queryKey || result.revision !== state.revision);
-  const choices = instant ?? result?.rows ?? [];
+  const choices = instant ?? result?.rows ?? noResults;
   const active = Math.min(index, choices.length - 1);
   useLayoutEffect(() => {
+    if (resume) c.rememberMobileSearch();
     field.current?.focus();
     if (!initial) field.current?.select();
-  }, [mode, initial]);
+  }, [mode, initial, resume, c]);
+  useLayoutEffect(() => {
+    if (waiting || !restore.current) return;
+    const position = choices.findIndex((row) => row.key === restore.current);
+    if (position >= 0) select(position);
+    restore.current = undefined;
+  }, [waiting, choices]);
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
   }, [queryKey]);
@@ -763,10 +779,13 @@ export function Palette({
       }
       if (!row.file) return;
       if (mode === "trash") {
-        w.layer();
-        void c.trash(w.vault.entries.get(row.file)!, false).catch(w.error);
+        const entry = w.vault.entries.get(row.file);
+        if (native) w.layer();
+        if (entry?.deleted) void c.trash(entry, false).catch(w.error);
         return;
       }
+      if (mobile && !native && (mode === "open" || mode === "search") && query.trim())
+        c.rememberMobileSearch({ mode, file: row.file, row: row.key, query });
       if (row.tab && !beside) return c.selectTab(row.tab, row.pane);
       if (row.hit) return c.openHit(row.hit, beside);
       if (row.headingDoc && row.span) {
@@ -785,7 +804,7 @@ export function Palette({
         tab: row.tab,
       });
     },
-    [c, w, mode, waiting, instant, result, state.layer],
+    [c, w, mode, waiting, instant, result, state.layer, mobile, native, query],
   );
   // The search worker can take longer than the next keystroke, especially
   // while opening a large vault. Never choose a row from the previous query.
@@ -895,18 +914,7 @@ export function Palette({
       select(stepIndex(active, n, step));
     }
   };
-  // Only the two small, local collections use a shorter palette. Always
-  // size from the unfiltered list so typing never moves the footer.
-  const capacity =
-    mode === "pins"
-      ? state.sidebar.pins.length
-      : mode === "tabs"
-        ? panes(state.layout.root).reduce((n, p) => n + p.tabs.length, 0)
-        : undefined;
-  const bounds =
-    mobile || capacity === undefined
-      ? undefined
-      : ({ "--palette-rows": Math.max(1, Math.min(10, capacity)) } as React.CSSProperties);
+  const collection = mode === "tabs" || mode === "pins" || mode === "trash";
   const hasModes = mode === "open" || mode === "search" || mode === "commands";
   const switcher = hasModes && (
     <div
@@ -961,6 +969,7 @@ export function Palette({
       value={query}
       onChange={(e) => {
         queued.current = null;
+        restore.current = undefined;
         setQuery(e.target.value);
         select(0);
       }}
@@ -980,7 +989,7 @@ export function Palette({
     />
   );
   return (
-    <section {...stylex.props(s.palette, mobile && s.big)} style={bounds}>
+    <section {...stylex.props(s.palette, (mobile || collection) && s.big)}>
       <div {...stylex.props(s.header, mobile && s.phoneHeader, material && s.materialHeader)}>
         {mobile ? (
           <>
@@ -1023,6 +1032,7 @@ export function Palette({
             <Symbol size={16} aria-hidden />
             {input}
             {switcher}
+            {collection && <Icon label={"Close " + title} icon={X} onClick={c.dismiss} />}
           </>
         )}
       </div>

@@ -1,7 +1,15 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import * as stylex from "@stylexjs/stylex";
 import {
   Check,
+  ChevronLeft,
   ChevronRight,
   File,
   FolderOpen,
@@ -22,7 +30,8 @@ import { Material } from "../design/Material";
 import { p } from "./Preferences.stylex";
 import { d, t } from "../design/tokens.stylex";
 import { defaults, type Settings } from "../vault/settings";
-import { profiles, type Page, type State } from "./workspace";
+import { ReportActions } from "./TransferReport";
+import { profiles, type Layer, type Page, type State } from "./workspace";
 import {
   chordOf,
   commandHits,
@@ -37,9 +46,8 @@ import { fileSize } from "./Asset";
 
 const s = stylex.create({
   root: {
-    // A percentage width lets long content resize the surrounding auto-sized dialog.
-    width: "min(706px,calc(100vw - 32px))",
-    height: "min(550px,85dvh)",
+    width: "100%",
+    height: "100%",
     display: "flex",
     flexDirection: "column",
   },
@@ -61,29 +69,30 @@ const s = stylex.create({
   },
   nav: {
     display: "flex",
-    flexDirection: "column",
-    alignItems: "stretch",
     flexShrink: 0,
-    width: 173,
-    gap: 3,
-    padding: 10,
-    backgroundColor: t.panel,
-    borderRightWidth: 1,
-    borderRightStyle: "solid",
-    borderRightColor: t.border,
+    gap: 2,
+    padding: "8px 10px",
+    borderBottom: "1px solid var(--border)",
   },
   navItem: {
-    minHeight: 33,
+    flexGrow: 1,
+    minHeight: 32,
     whiteSpace: "nowrap",
+    fontSize: d.small,
+    paddingInline: 7,
     color: t.muted,
-    "@media (pointer:coarse)": { fontSize: "14px" },
+    "@media (pointer:coarse)": { minHeight: 44 },
   },
+  form: { paddingBlock: 13, gap: 10 },
+  filter: { marginBottom: 10 },
   content: {
     overflow: "auto",
     padding: "16px 23px 34px",
     overscrollBehavior: "contain",
     minWidth: 0,
     flexGrow: 1,
+    minHeight: 0,
+    overflowWrap: "anywhere",
   },
   label: { fontSize: d.small, fontWeight: 520, color: t.faint, marginTop: 16, marginBottom: 3 },
   line: {
@@ -625,10 +634,100 @@ function Shortcuts({ c, state: { settings, mobile } }: Props) {
     </>
   );
 }
+type Prompt = Extract<Layer, { type: "prompt" }>;
+const drafts = new WeakMap<Controller, Partial<Record<Prompt["kind"], string>>>();
+
+function VaultName({ c, prompt, mobile }: { c: Controller; prompt: Prompt; mobile: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [failure, error] = useState("");
+  const [busy, pending] = useState(false);
+  const creating = prompt.kind === "vault";
+  const title = creating ? "New vault" : "Rename vault";
+  useLayoutEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+  function clear() {
+    const draft = drafts.get(c);
+    if (draft) delete draft[prompt.kind];
+  }
+  return (
+    <form
+      {...stylex.props(
+        ui.col,
+        s.form,
+        mobile && [p.cell, android ? p.mdCell : p.hairline, p.stack],
+      )}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (busy) return;
+        pending(true);
+        void c
+          .submit(prompt, input.current!.value)
+          .then(clear)
+          .catch((e) => {
+            error(e instanceof Error ? e.message : "Couldn’t save.");
+            pending(false);
+            input.current?.focus();
+          });
+      }}
+    >
+      <label {...stylex.props(s.stack)}>
+        {title}
+        <input
+          ref={input}
+          {...stylex.props(ui.field, mobile && p.field)}
+          defaultValue={drafts.get(c)?.[prompt.kind] ?? prompt.value}
+          placeholder="Vault name"
+          aria-invalid={!!failure}
+          readOnly={busy}
+          onChange={(e) => {
+            drafts.set(c, { ...drafts.get(c), [prompt.kind]: e.target.value });
+            if (failure) error("");
+          }}
+          spellCheck={false}
+          autoComplete="off"
+        />
+      </label>
+      <p {...stylex.props(mobile ? p.help : ui.tip)}>
+        {creating
+          ? "Starts empty on this device. Your existing vault stays separate."
+          : "Changes the name on this device. Files stay in this vault."}
+      </p>
+      {failure && (
+        <p role="alert" {...stylex.props(s.warning)}>
+          {failure}
+        </p>
+      )}
+      <div {...stylex.props(ui.row, s.gap)}>
+        <span {...stylex.props(ui.fill)} />
+        <Button
+          disabled={busy}
+          xstyle={mobile && p.plain}
+          onClick={() => {
+            clear();
+            c.dismiss();
+          }}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy} xstyle={mobile ? [p.button, p.primary] : ui.primary}>
+          {creating ? "Create" : "Save"}
+        </Button>
+      </div>
+    </form>
+  );
+}
 function Vaults({ c, state }: Props) {
   const { w } = c;
   const { mobile } = state;
   const action = mobile ? p.plain : ui.outline;
+  const [filter, query] = useState("");
+  const prompt = state.layer?.type === "prompt" ? state.layer : undefined;
+  const vaults = profiles();
+  const filtered = vaults.filter((vault) =>
+    vault.name.toLowerCase().includes(filter.trim().toLowerCase()),
+  );
   const stats = useMemo(() => {
     const list = w.catalog(state.revision).filter((e) => !e.deleted),
       notes = list.filter((f) => f.kind === "note").length;
@@ -648,8 +747,9 @@ function Vaults({ c, state }: Props) {
   return (
     <>
       <Group mobile={mobile}>
+        {prompt ? <VaultName key={prompt.kind} c={c} prompt={prompt} mobile={mobile} /> : null}
         <Setting mobile={mobile} label={w.profile.name} help={stats}>
-          <Button xstyle={action} onClick={() => c.ask("label")}>
+          <Button disabled={!!prompt} xstyle={action} onClick={() => c.ask("label")}>
             Rename
           </Button>
         </Setting>
@@ -691,6 +791,7 @@ function Vaults({ c, state }: Props) {
             Export
           </Button>
         </Setting>
+        <ReportActions c={c} />
         <Setting mobile={mobile} label="Trash">
           <Button xstyle={action} onClick={() => c.pick("trash")}>
             View
@@ -698,8 +799,19 @@ function Vaults({ c, state }: Props) {
         </Setting>
       </Group>
       <Caption mobile={mobile}>On this device</Caption>
+      {vaults.length > 6 && (
+        <input
+          type="search"
+          aria-label="Filter vaults"
+          placeholder="Filter vaults"
+          value={filter}
+          onChange={(e) => query(e.target.value)}
+          {...stylex.props(ui.field, mobile && p.field, s.filter)}
+        />
+      )}
+      {!filtered.length && <p {...stylex.props(ui.tip)}>No matching vaults.</p>}
       <Group mobile={mobile}>
-        {profiles().map((profile) => (
+        {filtered.map((profile) => (
           <button
             key={profile.id}
             disabled={!!state.transfer}
@@ -741,6 +853,7 @@ function Vaults({ c, state }: Props) {
               ? [p.cell, android ? p.mdCell : p.hairline, p.pressable, ui.accent]
               : [ui.action, s.label],
           )}
+          disabled={!!prompt || !!state.transfer}
           onClick={() => c.ask("vault")}
         >
           {mobile && (android ? <Material name="add" /> : <Plus size={21} aria-hidden />)}
@@ -755,6 +868,9 @@ function Vaults({ c, state }: Props) {
   );
 }
 
+// Keep the unfinished address in this workspace only. The key and connection
+// review belong to the mounted setup page and disappear when leaving it.
+const addresses = new WeakMap<Controller, string>();
 function Connection({ c, state }: Props) {
   const { w } = c,
     sync = w.sync;
@@ -764,7 +880,7 @@ function Connection({ c, state }: Props) {
   const { binding, phase, message } = useSyncExternalStore(sync.subscribe, sync.snapshot);
   const native = window.damaiNative,
     local = native?.hubOrigin ?? location.origin;
-  const [url, change] = useState(binding?.origin ?? local);
+  const [url, change] = useState(binding?.origin ?? addresses.get(c) ?? local);
   const [key, secret] = useState("");
   const [checked, verify] = useState<Awaited<ReturnType<typeof sync.check>>>();
   const [busy, working] = useState(false),
@@ -780,12 +896,18 @@ function Connection({ c, state }: Props) {
       .catch((e) => failure(e instanceof Error ? e.message : "Unable to connect."))
       .finally(() => working(false));
   }
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (field.current) field.current.value = "";
-  }, [binding?.generation]);
   return (
     <div {...stylex.props(s.stack, mobile && p.connection)}>
+      <p {...stylex.props(mobile ? p.prose : s.text)}>
+        Notes in <strong>{w.profile.name}</strong> · Journal sync is separate.
+      </p>
+      {binding && (
+        <code {...stylex.props(s.block, mobile && p.code)}>
+          {binding.hub.label}
+          {"\n"}
+          {binding.origin}
+        </code>
+      )}
       <Group mobile={mobile}>
         <Setting
           mobile={mobile}
@@ -797,7 +919,7 @@ function Connection({ c, state }: Props) {
             <div {...stylex.props(ui.row, s.wrap)}>
               {paired && (
                 <Button disabled={busy} xstyle={action} onClick={() => run(() => sync.now())}>
-                  Sync now
+                  {phase === "offline" || phase === "error" ? "Retry sync" : "Sync now"}
                 </Button>
               )}
               <Button
@@ -839,6 +961,7 @@ function Connection({ c, state }: Props) {
                 spellCheck={false}
                 autoComplete="off"
                 onChange={(e) => {
+                  addresses.set(c, e.target.value);
                   change(e.target.value);
                   verify(undefined);
                   secret("");
@@ -853,7 +976,6 @@ function Connection({ c, state }: Props) {
                   Pairing key · this session only
                 </span>
                 <input
-                  ref={field}
                   {...stylex.props(ui.field, mobile && p.field)}
                   type="password"
                   disabled={busy}
@@ -885,8 +1007,8 @@ function Connection({ c, state }: Props) {
                 </code>
                 <p {...stylex.props(mobile ? p.prose : s.text)}>
                   Connecting sends all {w.vault.entries.size.toLocaleString()} files, including
-                  Trash, to this hub and imports its files. Other connected devices and agents can
-                  edit them.
+                  Trash, from {w.profile.name} to this hub and imports its files. Other connected
+                  devices and agents can edit them.
                 </p>
                 <Button
                   disabled={busy}
@@ -895,6 +1017,7 @@ function Connection({ c, state }: Props) {
                     run(async () => {
                       if (!w.vault.entries.size) w.update({ catchup: true });
                       await sync.attach(checked);
+                      addresses.delete(c);
                       verify(undefined);
                       secret("");
                     })
@@ -983,9 +1106,47 @@ function Connection({ c, state }: Props) {
 export function Preferences(props: Props) {
   const {
     c,
-    page,
-    state: { mobile },
+    state: { mobile, layer },
   } = props;
+  const page = !mobile && props.page === "settings" ? "writing" : props.page;
+  const menu = page === "settings";
+  const nav = useRef<HTMLElement>(null);
+  const last = useRef<Page>("writing");
+  const back = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const scroll = useRef(new Map<Page, number>());
+  const prompting = layer?.type === "prompt";
+  useLayoutEffect(() => {
+    const node = content.current;
+    if (node && !prompting) node.scrollTop = scroll.current.get(page) ?? 0;
+    if (prompting) return;
+    if (mobile && !menu) back.current?.focus({ preventScroll: true });
+    else if (!nav.current?.contains(document.activeElement))
+      nav.current
+        ?.querySelector<HTMLButtonElement>('[data-page="' + (menu ? last.current : page) + '"]')
+        ?.focus();
+    if (!menu) last.current = page;
+  }, [mobile, page, menu, prompting]);
+
+  const links = pages.map(([key, name, Symbol]) => (
+    <button
+      type="button"
+      key={key}
+      data-page={key}
+      {...stylex.props(
+        mobile
+          ? [p.cell, android ? p.mdCell : p.hairline, p.pressable]
+          : [ui.action, s.navItem, key === page && ui.selected],
+      )}
+      onClick={() => c.w.layer({ type: "preferences", page: key })}
+      aria-pressed={mobile ? undefined : key === page}
+      aria-label={name}
+    >
+      {mobile && <Symbol size={20} aria-hidden />}
+      <span {...stylex.props(mobile && ui.fill)}>{name}</span>
+      {mobile && <ChevronRight size={17} {...stylex.props(ui.faint)} aria-hidden />}
+    </button>
+  ));
   return (
     <div
       {...stylex.props(mobile ? [ui.col, p.phone, android && p.material] : s.root)}
@@ -994,53 +1155,52 @@ export function Preferences(props: Props) {
       {mobile ? (
         <header {...stylex.props(p.header, android ? p.appBar : p.iosType)}>
           <button
+            ref={back}
             type="button"
-            aria-label="Close settings"
+            aria-label={menu ? "Close settings" : prompting ? "Back to Vaults" : "Back to Settings"}
             onClick={c.dismiss}
             {...stylex.props(p.close)}
           >
             {android ? (
               <Material name="arrow_back" />
+            ) : menu ? (
+              <X size={20} aria-hidden />
             ) : (
-              <span {...stylex.props(p.lens)}>
-                <X size={20} aria-hidden />
-              </span>
+              <ChevronLeft size={24} aria-hidden />
             )}
           </button>
-          <h2 {...stylex.props(p.title, android && p.appTitle)}>Settings</h2>
+          <h2 {...stylex.props(p.title, android && p.appTitle)}>
+            {pages.find(([key]) => key === page)?.[1] ?? "Settings"}
+          </h2>
         </header>
       ) : (
         <header {...stylex.props(ui.row, s.header)}>
           <h2 {...stylex.props(s.title, ui.fill)}>Settings</h2>
-          <Icon label="Close settings" icon={X} onClick={c.dismiss} />
+          <Icon
+            label="Close settings"
+            icon={X}
+            onClick={() => (prompting ? c.w.layer() : c.dismiss())}
+          />
         </header>
       )}
-      <div {...stylex.props(mobile ? [ui.col, ui.fill, !android && p.iosType] : s.row)}>
+      {(!mobile || menu) && (
         <nav
-          {...stylex.props(mobile ? [p.nav, android && p.tabs] : s.nav)}
+          ref={nav}
+          {...stylex.props(mobile ? [p.content, !android && p.iosType] : s.nav)}
           aria-label="Preferences"
         >
-          {pages.map(([key, name, Symbol]) => (
-            <button
-              type="button"
-              key={key}
-              {...stylex.props(
-                mobile
-                  ? [p.tab, android && p.mdTab, key === page && (android ? p.ink : p.selected)]
-                  : [ui.listItem, s.navItem, key === page && ui.selected],
-              )}
-              onClick={() => c.w.layer({ type: "preferences", page: key })}
-              aria-pressed={key === page}
-              aria-label={name}
-            >
-              {!mobile && <Symbol size={15} aria-hidden />}
-              <span {...stylex.props(mobile && android && key === page && p.indicator)}>
-                {key === "sync" && mobile ? "Sync" : name}
-              </span>
-            </button>
-          ))}
+          <Group mobile={mobile}>{links}</Group>
         </nav>
-        <div key={page} {...stylex.props(mobile ? p.content : s.content)}>
+      )}
+      {!menu && (
+        <div
+          key={page}
+          ref={content}
+          {...stylex.props(mobile ? [p.content, !android && p.iosType] : s.content)}
+          onScroll={(e) => {
+            if (!prompting) scroll.current.set(page, e.currentTarget.scrollTop);
+          }}
+        >
           {page === "writing" ? (
             <Writing {...props} />
           ) : page === "shortcuts" ? (
@@ -1051,7 +1211,7 @@ export function Preferences(props: Props) {
             <Connection {...props} />
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

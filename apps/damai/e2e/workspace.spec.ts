@@ -130,7 +130,7 @@ test("keyboard customization survives a reload and can be reset", async ({ app }
   await key(app, "Mod+Shift+u");
   await expect(button(app, "Reset Split right")).toBeVisible();
   await key(app, "Escape");
-  await expect(app.locator("dialog")).toHaveCount(0);
+  await expect(app.getByRole("complementary", { name: "Settings" })).toHaveCount(0);
   await app.reload();
   await expect(editor(app)).toBeVisible();
   await key(app, "Mod+Shift+u");
@@ -149,7 +149,7 @@ test("the command palette, keyboard focus and reduced motion work at narrow widt
     await key(app, "Mod+o");
     const q = field(app);
     await expect(q).toBeFocused();
-    const bounds = await app.locator("dialog").evaluate((d) => {
+    const bounds = await app.locator('[aria-label="Quick actions"]').evaluate((d) => {
       const r = d.getBoundingClientRect();
       const b = d.querySelector('[aria-label="Commands"]')!.getBoundingClientRect();
       return [r.left, innerWidth - r.right, r.right - b.right];
@@ -188,14 +188,7 @@ test("the file tree stays quiet while pins, tabs and actions remain accessible",
   await vault.click();
   const pop = app.getByRole("menu");
   await expect(pop).toBeVisible();
-  await pop.evaluate(async (n) =>
-    Promise.all(
-      n
-        .closest("dialog")!
-        .getAnimations()
-        .map((a) => a.finished),
-    ),
-  );
+  await expect(app.locator("dialog")).toHaveCount(0);
   const a = (await vault.boundingBox())!,
     b = (await pop.boundingBox())!;
   expect(Math.abs(a.x - b.x)).toBeLessThan(2);
@@ -220,7 +213,7 @@ test("file actions respect the keyboard target and never attach into a different
   await tree.focus();
   await key(app, "ArrowDown");
   await key(app, "F2");
-  const rename = app.locator("dialog input");
+  const rename = app.getByRole("textbox", { name: "Filename" });
   await expect(rename).toHaveValue(/Weather log/);
   await key(app, "Escape");
   await expect(focus(app)).toHaveAttribute("aria-label", /silence.md$/);

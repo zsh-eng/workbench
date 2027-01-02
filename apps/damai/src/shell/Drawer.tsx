@@ -118,7 +118,12 @@ export function Drawer({
         surface.panel.focus({ preventScroll: true });
         slide(surface, true);
       },
-      search: () => flushSync(() => c.run("view.quickOpen")),
+      search: () =>
+        flushSync(() => {
+          if (c.mobileSearch?.file === c.w.active)
+            c.pick(c.mobileSearch.mode, c.mobileSearch.query);
+          else c.run("view.quickOpen");
+        }),
     });
   }, [state.mobile, c, nativeSidebar]);
   useLayoutEffect(() => {
@@ -166,7 +171,8 @@ export function Drawer({
             key={side}
             ref={panel}
             role="dialog"
-            aria-modal="true"
+            aria-modal={state.layer?.type === "actions" ? undefined : true}
+            aria-owns={state.layer?.type === "actions" ? "workspace-menu" : undefined}
             aria-label={side === "left" ? "Files" : "Note details"}
             inert={!drawer}
             aria-hidden={!drawer}

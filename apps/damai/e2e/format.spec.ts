@@ -47,7 +47,7 @@ test("format a fence offline, mirror into a split, undo once and format the whol
 test("four-space tab stops apply immediately to both typing and formatting", async ({ app }) => {
   await addNote(app, "Harbor", sample);
   await key(app, "Mod+,");
-  const dialog = app.getByRole("dialog", { name: "Settings" });
+  const dialog = app.getByRole("complementary", { name: "Settings" });
   await dialog.getByRole("button", { name: "Editor", exact: true }).click();
   await button(app, "4 spaces").click();
   await key(app, "Escape");
