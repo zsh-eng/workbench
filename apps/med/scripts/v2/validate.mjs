@@ -726,7 +726,10 @@ See the [time zone tests](${origin}/review/${fixture.reviews[0].id}) for Tromsø
             (views && views.clientWidth !== innerWidth)
           )
             window.reviewEntry.split = true;
-          const line = document.querySelector('[data-slot="review-file"] [data-line]');
+          // Pierre renders the code lines inside the diff's shadow root.
+          const line = document
+            .querySelector('[data-slot="review-file"] diffs-container')
+            ?.shadowRoot?.querySelector("[data-line]");
           if (views?.clientWidth === innerWidth && line?.getClientRects().length)
             window.reviewEntry.ready = true;
           else requestAnimationFrame(sample);
