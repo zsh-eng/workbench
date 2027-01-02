@@ -1,3 +1,4 @@
+import { header } from "./header";
 import { syntaxTree } from "@codemirror/language";
 import { isolateHistory } from "@codemirror/commands";
 import type { SyntaxNode } from "@lezer/common";
@@ -104,9 +105,13 @@ const active = new WeakSet<EditorView>();
 export async function formatEditor(view: EditorView, block: boolean) {
   if (active.has(view) || view.state.readOnly || view.composing) return;
   const { state } = view;
+  const yaml = state.field(header, false);
+  const start = yaml ? Math.min(yaml.length + 1, state.doc.length) : 0;
   const { from, to, language, marker, prefix } = block
     ? codeTarget(state)
-    : { from: 0, to: state.doc.length, language: "markdown", prefix: "", marker: "" };
+    : { from: start, to: state.doc.length, language: "markdown", prefix: "", marker: "" };
+  if (start && from < start) throw Error("Edit frontmatter in YAML.");
+  if (start && from === to) return;
   if (to - from > 512_000) throw Error("Format a smaller block of code.");
   active.add(view);
   try {
@@ -122,7 +127,7 @@ export async function formatEditor(view: EditorView, block: boolean) {
       throw Error("The note changed. Run format again.");
     if ("error" in result) throw Error(result.error);
     if (!result.edits.length) return;
-    // Whole-note deltas are already in editor coordinates. Preserve the
+    // Whole-note deltas start after any literal YAML header. Preserve the
     // individual ranges through undo, other panes and Loro.
     view.dispatch({
       changes:

@@ -40,6 +40,7 @@ import type { Controller } from "../shell/controller";
 import { pulse } from "../shell/navigation";
 import { appleWriteAtPoint } from "../design/platform";
 import { agentLayers } from "./agent-layer";
+import { header, headerText, liveProperties, showProperties } from "./header";
 import { mirrored } from "./documents";
 import { livePreview } from "@workbench/markdown-live/live";
 import { markdownInput, markdownSupport } from "@workbench/markdown-live/markdown";
@@ -207,7 +208,14 @@ export function writer(
   const opts = new Compartment(),
     mode = new Compartment(),
     rich = new Compartment();
-  const local = livePreview(c.live(entry));
+  const properties = liveProperties(c.w.error);
+  const local = livePreview({
+    ...c.live(entry),
+    proseStart: (state) => {
+      const prefix = state.field(header);
+      return prefix ? prefix.length + 1 : 0;
+    },
+  });
   const native = !!appleWriteAtPoint();
   const touch = matchMedia("(pointer:coarse)").matches;
   // readOnly prevents browser input but individual commands and extensions
@@ -227,16 +235,24 @@ export function writer(
             touch && !s.vim ? [] : editorSelection,
             writing(),
           ];
-  const formatted = (s: SettingsValue) => (s.live || s.reading ? local : []);
+  const formatted = (s: SettingsValue) =>
+    s.live || s.reading ? [local, showProperties.of(true)] : [];
   let current = c.settings;
   let timer: number | undefined;
+  const prefix = !initial && (current.live || current.reading) ? headerText(buffer.doc) : "";
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc: buffer.doc,
-      selection: initial && safeSelection(buffer.doc, initial.anchor, initial.head),
+      selection: initial
+        ? safeSelection(buffer.doc, initial.anchor, initial.head)
+        : prefix && prefix.length < buffer.doc.length
+          ? { anchor: prefix.length + 1 }
+          : undefined,
       extensions: [
         theme,
+        header,
+        properties.extension,
         EditorView.scrollMargins.of(() =>
           c.w.state.mobile && !c.w.state.zen ? { top: 68, bottom: 90 } : {},
         ),
@@ -304,6 +320,7 @@ export function writer(
       ],
     }),
   });
+  properties.load(view);
   if (initial?.snapshot && initial.size === buffer.doc.length)
     view.dispatch({ effects: initial.snapshot });
   else if (initial) {
