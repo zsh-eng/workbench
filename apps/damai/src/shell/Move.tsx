@@ -10,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import * as stylex from "@stylexjs/stylex";
-import { Folder, FolderPlus, Search, X } from "lucide-react";
+import { FolderPlus, Search, X } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import { composingKey } from "../design/platform";
 import { Icon, Keys, ui } from "../design/ui";
@@ -248,11 +248,10 @@ const Destination = memo(function Destination({
   terms: string[];
   mobile: boolean;
 }) {
-  const Symbol = row.create ? FolderPlus : Folder;
   const title = row.path || rootLabel;
   return (
     <>
-      <Symbol size={mobile ? 21 : 16} aria-hidden {...stylex.props(s.symbol)} />
+      {row.create && <FolderPlus size={mobile ? 21 : 16} aria-hidden {...stylex.props(s.symbol)} />}
       <span {...stylex.props(ui.truncate, s.tail)}>
         <bdi>{row.create ? "Create folder " + title : highlight(title, terms)}</bdi>
       </span>

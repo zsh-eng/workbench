@@ -7,18 +7,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import * as stylex from "@stylexjs/stylex";
-import {
-  ChevronDown,
-  ArrowLeft,
-  ArrowRight,
-  FilePlus2,
-  Minimize2,
-  Plus,
-  X,
-  FolderOpen,
-  ArrowUpRight,
-} from "lucide-react";
-import { SidebarLeft, SidebarRight, More, Magnifier } from "@workbench/workspace-icons";
+import { ChevronDown, ArrowLeft, ArrowRight, Minimize2, Plus, X } from "lucide-react";
+import { SidebarLeft, SidebarRight, More } from "@workbench/workspace-icons";
 import { d, t, tabMarker } from "../design/tokens.stylex";
 import { Icon, Keys, ui, DocIcon, Label } from "../design/ui";
 import { Note } from "../editor/Note";
@@ -267,7 +257,7 @@ const s = stylex.create({
     paddingInline: 8,
     paddingBottom: 14,
   },
-  emptyItem: { fontSize: d.ui, color: t.muted, minHeight: 36 },
+  emptyItem: { textAlign: "start", fontSize: d.ui, color: t.muted, minHeight: 36 },
   focusExit: {
     position: "absolute",
     top: 8,
@@ -302,23 +292,12 @@ function Empty({ c }: { c: Controller }) {
   return (
     <div {...stylex.props(ui.empty, s.empty)}>
       <h1 {...stylex.props(s.emptyHead)}>{c.w.profile.name}</h1>
-      {(
-        [
-          ["note.new", "New note", FilePlus2],
-          ["view.quickOpen", "Quick open", Magnifier],
-          ["vault.import", "Import folder", FolderOpen],
-          ["view.commands", "Commands", ArrowUpRight],
-        ] as const
-      ).map(([id, name, Symbol]) => {
-        const key = String(id);
-        return (
-          <button key={key} {...stylex.props(ui.listItem, s.emptyItem)} onClick={() => c.run(key)}>
-            <Symbol size={16} />
-            <Label>{String(name)}</Label>
-            <Keys chord={c.key(key)} />
-          </button>
-        );
-      })}
+      {["note.new", "view.quickOpen", "vault.import", "view.commands"].map((id) => (
+        <button key={id} {...stylex.props(ui.listItem, s.emptyItem)} onClick={() => c.run(id)}>
+          <Label>{c.show(id).name}</Label>
+          <Keys chord={c.key(id)} />
+        </button>
+      ))}
     </div>
   );
 }

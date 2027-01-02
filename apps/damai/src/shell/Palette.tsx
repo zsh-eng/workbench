@@ -28,7 +28,6 @@ import { d, t } from "../design/tokens.stylex";
 import { Material } from "../design/Material";
 import { NativePalette, type NativePresentation } from "./NativePalette";
 import { android, composingKey } from "../design/platform";
-import { ActionIcon } from "../design/ActionIcon";
 import { Icon, Keys, fileIcon, ui } from "../design/ui";
 import { directory, displayName } from "../vault/records";
 import { binding, commandHits } from "./commands";
@@ -156,12 +155,6 @@ const s = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-  },
-  segmentIcon: {
-    display: "inline-flex",
-    width: 19,
-    "@media(max-width:374px)": { display: "none" },
   },
   chipMd: {
     color: t.muted,
@@ -374,7 +367,7 @@ const modes: Record<Mode, [string, string, LucideIcon]> = {
 export type Option = {
   key: string;
   name: string;
-  Icon: LucideIcon;
+  Icon?: LucideIcon;
   extra?: string;
   keymap?: string;
   file?: string;
@@ -492,14 +485,11 @@ const Result = memo(function Result({
       role="option"
       aria-selected={selected}
     >
-      {(row.command || row.Icon !== FileText) &&
+      {row.Icon &&
+        row.Icon !== FileText &&
         (mobile ? (
           <span {...stylex.props(s.selectIcon)}>
-            {row.command ? (
-              <ActionIcon icon={row.Icon} id={row.command} />
-            ) : (
-              <row.Icon size={21} strokeWidth={1.85} aria-hidden />
-            )}
+            <row.Icon size={21} strokeWidth={1.85} aria-hidden />
           </span>
         ) : (
           <row.Icon size={16} {...stylex.props(s.icon)} aria-hidden />
@@ -591,7 +581,6 @@ export function Palette({
       return commandHits(query, c.list(treeFile)).map<Option>((v) => ({
         key: v.id,
         name: v.name,
-        Icon: v.icon,
         extra: v.group,
         command: v.id,
         keymap: binding(state.settings, v.id),
@@ -678,7 +667,6 @@ export function Palette({
             name: h.title,
             file: source.id,
             headingDoc: doc,
-            Icon: Heading,
             extra: "Line " + h.line,
             span: h,
           }));
@@ -939,22 +927,6 @@ export function Palette({
             mode === m && (material ? s.activeChip : mobile ? s.activeSegment : ui.selected),
           )}
         >
-          {material && (
-            <span {...stylex.props(s.segmentIcon)}>
-              <Material
-                size={19}
-                name={
-                  mode === m
-                    ? "check"
-                    : m === "open"
-                      ? "folder"
-                      : m === "search"
-                        ? "search"
-                        : "bolt"
-                }
-              />
-            </span>
-          )}
           {m === "open" ? "Files" : m === "search" ? "Text" : "Commands"}
         </button>
       ))}

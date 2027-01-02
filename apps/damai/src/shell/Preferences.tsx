@@ -15,10 +15,6 @@ import * as stylex from "@stylexjs/stylex";
 import {
   Check,
   ChevronLeft,
-  Keyboard,
-  Type,
-  Blocks,
-  RefreshCw,
   ChevronRight,
   File,
   FolderOpen,
@@ -217,11 +213,11 @@ const s = stylex.create({
 });
 type Props = { c: Controller; state: State; page: Page };
 const pages = [
-  ["writing", "Editor", Type],
-  ["shortcuts", "Shortcuts", Keyboard],
-  ["plugins", "Plugins", Blocks],
-  ["vault", "Vaults", FolderOpen],
-  ["sync", "Sync and agents", RefreshCw],
+  ["writing", "Editor"],
+  ["shortcuts", "Shortcuts"],
+  ["plugins", "Plugins"],
+  ["vault", "Vaults"],
+  ["sync", "Sync and agents"],
 ] as const;
 function Group({ mobile, children }: { mobile: boolean; children: ReactNode }) {
   return mobile ? (
@@ -880,11 +876,6 @@ function Vaults({ c, state }: Props) {
               if (profile.id !== w.profile.id) void w.switch(profile).catch(w.error);
             }}
           >
-            {mobile && android ? (
-              <Material name="folder" />
-            ) : (
-              <FolderOpen size={mobile ? 21 : 15} aria-hidden />
-            )}
             {mobile ? (
               <span {...stylex.props(ui.fill)}>{profile.name}</span>
             ) : (
@@ -1370,7 +1361,7 @@ export function Preferences(props: Props) {
     if (!menu) last.current = page;
   }, [mobile, page, menu, prompting]);
 
-  const links = pages.map(([key, name, Symbol]) => (
+  const links = pages.map(([key, name]) => (
     <button
       type="button"
       key={key}
@@ -1384,7 +1375,6 @@ export function Preferences(props: Props) {
       aria-pressed={mobile ? undefined : key === page}
       aria-label={name}
     >
-      {mobile && <Symbol size={20} aria-hidden />}
       <span {...stylex.props(mobile && ui.fill)}>{name}</span>
       {mobile && <ChevronRight size={17} {...stylex.props(ui.faint)} aria-hidden />}
     </button>

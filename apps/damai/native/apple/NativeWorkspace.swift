@@ -685,29 +685,29 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate, UITextF
         }
     }
 
-    private func action(_ title: String, _ icon: String, _ run: @escaping (NativeWorkspace) -> Void) -> UIAction {
-        UIAction(title: title, image: UIImage(systemName: icon)) { [weak self] _ in
+    private func action(_ title: String, _ icon: String? = nil, _ run: @escaping (NativeWorkspace) -> Void) -> UIAction {
+        UIAction(title: title, image: icon.flatMap { UIImage(systemName: $0) }) { [weak self] _ in
             if let self, !busy { run(self) }
         }
     }
 
     private func menu() -> UIMenu {
-        var actions = [action("New note", "square.and.pencil") { $0.newNote() },
-                       action("Quick Open", "magnifyingglass") { $0.search() }]
+        var actions = [action("New note") { $0.newNote() },
+                       action("Quick Open") { $0.search() }]
         if active != nil {
-            actions += [action("Find in note", "text.magnifyingglass") {
+            actions += [action("Find in note") {
                 $0.editor?.textView.findInteraction?.presentFindNavigator(showingReplace: false)
-            }, action("Version history", "clock.arrow.circlepath") { $0.history() },
-            action("Rename", "pencil") { $0.rename($0.active) },
-            action("Move", "folder") { if let note = $0.active { $0.move(note) } },
-            action("Export", "square.and.arrow.up") { if let note = $0.active { $0.export(note) } }]
+            }, action("Version history") { $0.history() },
+            action("Rename") { $0.rename($0.active) },
+            action("Move") { if let note = $0.active { $0.move(note) } },
+            action("Export") { if let note = $0.active { $0.export(note) } }]
         }
         if compactBar {
             if !past.isEmpty { actions.append(action("Back", "chevron.left") { $0.travel(back: true) }) }
             if !future.isEmpty { actions.append(action("Forward", "chevron.right") { $0.travel(back: false) }) }
         }
         if UserDefaults.standard.object(forKey: reportKey) != nil {
-            actions.append(action("Last import report", "list.bullet") { $0.showReport() })
+            actions.append(action("Last import report") { $0.showReport() })
         }
         return UIMenu(children: [UIMenu(options: .displayInline, children: actions),
             UIMenu(title: "Import", image: UIImage(systemName: "square.and.arrow.down"), children: [
@@ -772,19 +772,19 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate, UITextF
             }
             finder.saveQuery = { [weak self] in self?.lastSearch = (profile, $0, $1) }
             finder.commands = [
-                action("New note", "square.and.pencil") { $0.newNote() },
-                action("Files", "sidebar.left") { $0.drawer(.files) },
-                action("Trash", "trash") { $0.trash() },
-                action("Settings", "gearshape") { $0.settings() },
-                action("Import files", "doc") { $0.pick(folder: false) },
-                action("Import folder", "folder") { $0.pick(folder: true) }
+                action("New note") { $0.newNote() },
+                action("Files") { $0.drawer(.files) },
+                action("Trash") { $0.trash() },
+                action("Settings") { $0.settings() },
+                action("Import files") { $0.pick(folder: false) },
+                action("Import folder") { $0.pick(folder: true) }
             ]
             if active != nil {
                 finder.commands += [
-                    action("Version history", "clock.arrow.circlepath") { $0.history() },
-                    action("Note details", "sidebar.right") { $0.drawer(.info) },
-                    action("Rename", "pencil") { $0.rename($0.active) },
-                    action("Move", "folder") { if let note = $0.active { $0.move(note) } }
+                    action("Version history") { $0.history() },
+                    action("Note details") { $0.drawer(.info) },
+                    action("Rename") { $0.rename($0.active) },
+                    action("Move") { if let note = $0.active { $0.move(note) } }
                 ]
             }
             push(finder)
@@ -828,7 +828,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate, UITextF
     private func vaultCommands() -> [UIMenuElement] {
         guard let manifest, !busy else { return [] }
         var choices: [UIMenuElement] = manifest.profiles.map { profile in
-            let choice = action(profile.name, "books.vertical") { workspace in
+            let choice = action(profile.name) { workspace in
                 workspace.drawer(nil)
                 workspace.performSaved {
                     let fresh = try await workspace.store.select(profile.id)

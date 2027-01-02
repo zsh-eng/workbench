@@ -163,9 +163,14 @@ test("reduced motion removes panel animations and keeps the action menu reachabl
   const menu = app.getByRole("menu");
   await expect(menu).toBeVisible();
   await expect(menu.locator("kbd")).toHaveCount(0);
+  await expect(menu.getByRole("menuitem").filter({ has: app.locator("svg") })).toHaveText([
+    "Move to Trash",
+  ]);
   await menu.getByRole("menuitem", { name: "Commands", exact: true }).tap();
   await expect(field(app)).toBeFocused();
   await expect(button(app, "Commands")).toHaveAttribute("aria-pressed", "true");
+  await expect(app.getByRole("option").first()).toBeVisible();
+  await expect(app.getByRole("option").locator("svg")).toHaveCount(0);
   await fit(app);
 });
 
