@@ -1,4 +1,4 @@
-import type { VaultBackend } from "./backend";
+import type { NotesBackend } from "./backend";
 import { parser } from "@lezer/markdown";
 import { LinkGraph } from "../search/graph";
 import { escapeWiki, parseNote, stem } from "../search/links";
@@ -60,7 +60,7 @@ function replacement(
 
 const empty: NoteMetadata = { title: "", aliases: [], headings: [], tags: [] };
 
-export async function move(vault: VaultBackend, entry: Entry, path: string, links: LinkHit[]) {
+export async function move(vault: NotesBackend, entry: Entry, path: string, links: LinkHit[]) {
   if (entry.deleted || entry !== vault.entries.get(entry.id)) throw new StaleFile();
   const moved = renameEntry(entry, path, vault.actor);
   if (moved === entry) return { count: 0, skipped: 0 };

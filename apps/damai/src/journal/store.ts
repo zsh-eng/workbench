@@ -495,28 +495,53 @@ export class Journal {
     const from = start - margin,
       until = end + margin;
     if (!Number.isSafeInteger(start) || start % day !== 0) throw Error("Invalid start of week.");
-    const index = this.db.transaction("heads").store.index(kind ? "kind" : "time");
-    const prefix = kind ? [kind] : [];
-    let lower = [...prefix, from, ""];
-    const upper = [...prefix, until, ""];
     const dates = new Map<number, { message: string; count: number }>();
-    for (;;) {
-      signal?.throwIfAborted();
-      const rows = await index.getAll(IDBKeyRange.bound(lower, upper, true, true), 256);
-      for (const { event } of rows) {
+    await this.scanHeads(
+      ({ event }) => {
         const stamp = Math.floor((event.createdAt + event.offset * 60_000) / day) * day;
-        if (stamp < start || stamp >= end) continue;
+        if (stamp < start || stamp >= end) return;
         const mark = dates.get(stamp);
         if (mark) {
           mark.count++;
           // Documents is the one newest-first view.
           if (kind === "document") mark.message = event.message;
         } else dates.set(stamp, { message: event.message, count: 1 });
-      }
-      if (rows.length < 256) break;
-      lower = [...prefix, ...order(rows[rows.length - 1])];
-    }
+      },
+      { from, until, kinds: kind ? [kind] : undefined, signal },
+    );
     return dates;
+  }
+
+  // A single read transaction gives the calendar and virtual folders a
+  // consistent view across pages, without reading history or object bytes.
+  async scanHeads(
+    visit: (head: Head) => void,
+    {
+      from = 0,
+      until = Number.MAX_SAFE_INTEGER,
+      kinds,
+      signal,
+    }: {
+      from?: number;
+      until?: number;
+      kinds?: readonly JournalBody["kind"][];
+      signal?: AbortSignal;
+    } = {},
+  ) {
+    signal?.throwIfAborted();
+    const index = this.db.transaction("heads").store.index(kinds ? "kind" : "time");
+    for (const kind of kinds ?? [undefined]) {
+      const prefix = kind ? [kind] : [];
+      let lower = [...prefix, from, ""];
+      const upper = [...prefix, until, ""];
+      for (;;) {
+        const rows = await index.getAll(IDBKeyRange.bound(lower, upper, true, true), 256);
+        signal?.throwIfAborted();
+        for (const row of rows) visit(row);
+        if (rows.length < 256) break;
+        lower = [...prefix, ...order(rows[rows.length - 1])];
+      }
+    }
   }
   head(message: string) {
     return this.db.get("heads", message);

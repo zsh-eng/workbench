@@ -15,7 +15,6 @@ import { d, t } from "../design/tokens.stylex";
 import { android } from "../design/platform";
 import { Material, type MaterialName } from "../design/Material";
 import { Icon, ui } from "../design/ui";
-import { fileBlob } from "../vault/transfer";
 
 import type { Entry } from "../vault/types";
 import { paintPage } from "./pdfPaint";
@@ -107,7 +106,7 @@ const s = stylex.create({
 
 type Props = {
   entry: Entry;
-  vault: VaultBackend;
+  vault: Pick<VaultBackend<Entry>, "read">;
   positions: PdfPositions;
   pane: string;
   tab: string;
@@ -135,7 +134,7 @@ export default function Pdf({
     let stopped = false;
     let task: ReturnType<typeof getDocument> | undefined;
     async function open() {
-      const blob = await fileBlob(vault, source);
+      const blob = await vault.read(source);
       if (stopped) return;
       const bytes = await blob.arrayBuffer();
       if (stopped) return;

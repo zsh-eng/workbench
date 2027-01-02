@@ -10,8 +10,9 @@ import { saveAs } from "../vault/transfer";
 import { Icon } from "./controls";
 import { DraftWriter, documentKey, journalSource, resumeDraft } from "./drafts";
 import type { JournalEvent } from "./model";
-import { DraftChanged, type Journal, packMarkdown } from "./store";
-import { describe, summaryText, revisionTime } from "./stream";
+import { DraftChanged } from "./store";
+import type { JournalVault } from "./vault";
+import { describe, revisionTime } from "./stream";
 
 const s = stylex.create({
   root: {
@@ -102,7 +103,7 @@ export type Target = {
   writer?: DraftWriter;
 };
 type Props = {
-  db: Journal;
+  vault: JournalVault;
   navigation?: ReactNode;
   settings: SettingsValue;
   mobile: boolean;
@@ -184,19 +185,21 @@ export class DocumentView extends PureComponent<Props, State> {
   }
   private start = async () => {
     const {
-      db,
+      vault,
       target: { row, readOnly, parents, writer: initial },
     } = this.props;
     const request = ++this.open;
     const key = documentKey(row);
-    const writer = readOnly ? undefined : (initial ?? (await resumeDraft(db, key, row, parents)));
+    const writer = readOnly
+      ? undefined
+      : (initial ?? (await resumeDraft(vault.journal, key, row, parents)));
     const restoring = writer?.current;
     const base = writer?.base ?? row;
     if (restoring?.base && !base) throw Error("The original document is unavailable.");
     const existing = base?.body.kind === "document" ? base.body.title : "";
     let text: string | undefined, warning: string | undefined;
     try {
-      text = base ? await db.markdown(base) : "";
+      text = base ? await vault.markdown(base) : "";
     } catch (error) {
       // A local writing draft holds the entire document. Keep it editable
       // and exportable even while the original is awaiting repair.
@@ -352,25 +355,16 @@ export class DocumentView extends PureComponent<Props, State> {
       else this.editor?.view.focus();
       return false;
     }
-    const packed = await packMarkdown(text);
+    const publish = await this.props.vault.prepareDocument(
+      title,
+      text,
+      writer.parents ?? (this.base ? [this.base] : []),
+    );
     if (this.edits !== version || !this.live) return true;
     this.publishing = true;
     try {
       const submission = await writer.sending();
-      const saved = await this.props.db.send(
-        {
-          kind: "document",
-          file: packed.ref,
-          title: title.trim() || "Untitled",
-          text: summaryText(text),
-        },
-        {
-          files: [packed],
-          parents: writer.parents ?? (this.base ? [this.base] : []),
-          draft: submission.draft,
-          requireDraft: !explicit,
-        },
-      );
+      const saved = await publish(submission.draft, !explicit);
       submission.committed();
       this.lostDraft = false;
       if (!this.base) this.created = saved;
@@ -378,7 +372,7 @@ export class DocumentView extends PureComponent<Props, State> {
       this.source = journalSource(text);
       this.name = title;
       this.base = saved;
-      this.writer = new DraftWriter(this.props.db, documentKey(saved), undefined, saved);
+      this.writer = new DraftWriter(this.props.vault.journal, documentKey(saved), undefined, saved);
       if (this.live)
         this.setState({
           manual: this.edits !== version && this.state.manual,

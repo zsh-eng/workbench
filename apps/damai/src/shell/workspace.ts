@@ -3,7 +3,7 @@ import { tree } from "./tree";
 import { Sync } from "../vault/sync";
 import { plugin } from "../plugins";
 import { prepareLoro } from "../vault/records";
-import type { VaultBackend } from "../vault/backend";
+import type { NotesBackend } from "../vault/backend";
 import { defaults, restoreSettings, validateSettings, type Settings } from "../vault/settings";
 import { seedSample, prepareSample } from "../vault/sample";
 import type { Entry } from "../vault/types";
@@ -173,7 +173,7 @@ function savedView(key: string, store: "localStorage" | "sessionStorage") {
   }
   return saved;
 }
-function initial(vault: VaultBackend, first?: string): State {
+function initial(vault: NotesBackend, first?: string): State {
   const key = "damai.ui." + vault.key;
   const exists = (id: string) => {
     const e = vault.entries.get(id);
@@ -274,7 +274,7 @@ export class Workspace {
   private topology = new Map<string, string>();
   private release: () => void;
   private constructor(
-    readonly vault: VaultBackend,
+    readonly vault: NotesBackend,
     public profile: Profile,
     first?: string,
   ) {
@@ -311,7 +311,7 @@ export class Workspace {
     if (useSample(profile.id)) await prepareSample(vault);
     return Workspace.openBackend(vault, profile, first);
   }
-  static async openBackend(vault: VaultBackend, profile: Profile, first?: string) {
+  static async openBackend(vault: NotesBackend, profile: Profile, first?: string) {
     const workspace = new Workspace(vault, profile, first);
     // Saved positions belong to the departing editor's last text. Restore
     // the local journal before mounting views so a late replay cannot shift

@@ -10,7 +10,7 @@ const catalog = [
     summary: "Keep a daily log of notes, photos and audio.",
     when: "Opening Journal",
     detail:
-      "Journal has its own local storage. Turning it off keeps your entries and any open drafts. Manage Journal sync separately in Journal.",
+      "Journal has its own local storage. Choose Files in Journal to browse documents, daily notes and attachments. Turning it off keeps your entries and any open drafts. Manage Journal sync separately in Journal.",
   },
   {
     id: "pdf",

@@ -1,3 +1,4 @@
+import { mediaExtension } from "./extensions";
 import { sha } from "../vault/records";
 import {
   compareRevisions,
@@ -19,24 +20,6 @@ const total = (length: number) => block + length + padding(length);
 const bad = () => Error("This file isn’t a complete Journal backup.");
 export const maxMetadata = 64 * 1024 * 1024;
 export const maxRecords = 100000;
-const extensions = new Map(
-  Object.entries({
-    "text/markdown": "md",
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "image/avif": "avif",
-    "image/heic": "heic",
-    "image/heif": "heif",
-    "image/gif": "gif",
-    "audio/mp4": "m4a",
-    "audio/mpeg": "mp3",
-    "audio/wav": "wav",
-    "audio/webm": "webm",
-    "audio/ogg": "ogg",
-  }),
-);
-
 function header(name: string, length: number, savedAt: number) {
   const data = new Uint8Array(block);
   const put = (offset: number, value: string) => data.set(encoder.encode(value), offset);
@@ -122,7 +105,7 @@ function index(value: unknown) {
         old.markdown ||= markdown;
       } else {
         if (objects.size >= maxRecords) throw bad();
-        const ext = extensions.get(ref.type) ?? "bin";
+        const ext = ref.type === "text/markdown" ? "md" : mediaExtension(ref.type);
         objects.set(ref.digest, { ref, markdown, path: "files/" + ref.digest + "." + ext });
       }
     }

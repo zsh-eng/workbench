@@ -7,7 +7,6 @@ import { StateEffect, type ChangeDesc, type ChangeSet, type Text } from "@codemi
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import { destination, external, stem } from "../search/links";
 import { displayName, directory } from "../vault/records";
-import { fileBlob } from "../vault/transfer";
 import type { Entry } from "../vault/types";
 import type { NoteMetadata, SearchHit, Span } from "../search/types";
 import {
@@ -605,7 +604,7 @@ export class Navigation {
                   key = file.asset!.digest;
                 const cached = cache.recent(key);
                 if (cached) return cached;
-                const blob = await fileBlob(this.w.vault, file);
+                const blob = await this.w.vault.read(file);
                 if (blob.type.startsWith("image/")) cache.remember(key, blob);
                 return blob;
               },

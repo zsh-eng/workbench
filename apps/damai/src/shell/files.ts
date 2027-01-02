@@ -1,5 +1,12 @@
 import { directory, isNotePath, newNote, notePath, trashEntry, validPath } from "../vault/records";
-import { batches, fileBlob, importInto, saveAs, zipVault, type Outcome } from "../vault/transfer";
+import {
+  batches,
+  downloadFile,
+  importInto,
+  saveAs,
+  zipVault,
+  type Outcome,
+} from "../vault/transfer";
 import { move } from "../vault/rename";
 import { escapeWiki } from "../search/links";
 import type { Entry } from "../vault/types";
@@ -131,7 +138,7 @@ export class Files extends Navigation {
   async download(entry: Entry) {
     await this.w.documents.flush();
     const latest = this.w.vault.entries.get(entry.id) ?? entry;
-    await saveAs(await fileBlob(this.w.vault, latest), latest.path.split("/").at(-1)!);
+    await downloadFile(this.w.vault, latest);
   }
   cancel = () => this.transfer?.abort();
   private start(kind: "import" | "export") {

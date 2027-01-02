@@ -1,4 +1,4 @@
-import type { VaultBackend } from "../vault/backend";
+import type { NotesBackend } from "../vault/backend";
 import { Annotation, type ChangeDesc, ChangeSet, Text, Transaction } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
@@ -76,7 +76,7 @@ export class Buffer {
   private pendingIO?: Promise<unknown>;
   private journalError?: unknown;
   constructor(
-    private vault: VaultBackend,
+    private vault: NotesBackend,
     entry: Entry,
     private write: Writer,
     private problem: Problems,
@@ -341,7 +341,7 @@ export class Documents {
   private retryDelay = 1000;
   private retryRecovery = false;
   constructor(
-    private vault: VaultBackend,
+    private vault: NotesBackend,
     private problem: Problems,
     private write: Writer = vault.writeDraft ?? this.writer.write,
   ) {

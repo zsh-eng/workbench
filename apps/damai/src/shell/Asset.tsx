@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Download, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
 import { Button, DocIcon, Icon, ui } from "../design/ui";
 import { d, t } from "../design/tokens.stylex";
-import { fileBlob, mime } from "../vault/transfer";
+import { mime } from "../vault/transfer";
 import { displayName } from "../vault/records";
 import type { Entry } from "../vault/types";
 import type { Controller } from "./controller";
@@ -124,7 +124,8 @@ function Media({ entry, c }: AssetProps) {
   useEffect(() => {
     let stopped = false,
       src = "";
-    void fileBlob(c.w.vault, entry)
+    void c.w.vault
+      .read(entry)
       .then(async (blob) => {
         if (stopped) return;
         if (type === "text/csv" || entry.path.endsWith(".canvas")) {

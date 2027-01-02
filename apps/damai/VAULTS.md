@@ -8,7 +8,12 @@ Both use the same editor, split views, links and search. Journal has its
 ```mermaid
 flowchart TD
   UI["Editor and panes"] <--> B["Shared document buffer"]
-  B <--> V["VaultBackend"]
+  B <--> V["NotesBackend"]
+  C["VaultBackend · list, read, subscribe, close"] --> V
+  C --> J["JournalVault · private mount"]
+  J --> P["Documents · Daily · Attachments"]
+  J <--> E["Journal revisions, drafts and objects"]
+  E <--> T["Journal timeline and independent sync"]
   V --> I["Tree, links and search<br/>rebuilt from current entries"]
   V <--> F["FolderVault · Mac companion"]
   F <--> D["Markdown and attachments on disk"]
@@ -95,11 +100,25 @@ pairing do not enable this service.
 
 ## Add an adapter
 
-Implement [VaultBackend](src/vault/backend.ts) and call
+[VaultBackend](src/vault/backend.ts) describes one isolated collection of
+files. List descriptors by folder and read a selected file on demand.
+Subscribe to changes and release resources on close. Pass the mounted
+backend to consumers explicitly. A path alone never selects a different
+vault. A single-file download works across providers.
+
+For an editable Notes workspace, implement `NotesBackend` and call
 `Workspace.openBackend(backend, profile)`. Expose a stable entry map,
 publish committed changes, preserve the draft protocol, and release watchers
 on close. Supply `writeDraft` for file-backed editing and `watch` for external
 changes. Managed features are gated by the optional `replica` capability.
+
+The [Journal plugin](src/journal/vault.ts) owns its mount. It only loads
+when Journal opens. Documents use message IDs for identity and snapshot
+the revision a user opened. The editor packs the Markdown before the
+final draft ownership check. Publication uses the existing atomic
+`Journal.send` with exactly the observed parents. Data, pairing, drafts
+and backups stay separate from Notes. [Folder views](JOURNAL.md#browse-journal-files)
+scan indexed heads in bounded pages and never enumerate the draft store.
 
 To add another managed transport, implement [Remote](src/vault/remote.ts).
 Supply a reviewed identity and session through `Sync.attach`, and define how

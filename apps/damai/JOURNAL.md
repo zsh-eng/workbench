@@ -42,6 +42,27 @@ native app stores Journal separately from Safari, an installed web app and the
 Notes web view. If two copies look different, check which one you're using
 before adding more entries.
 
+## Browse Journal files
+
+On the web and in the Mac and Android apps, open the Journal title menu and
+choose **Files**. These folders are views of the current entries on this
+device. No directory is created on disk.
+
+- **Documents** opens the same editor and revision history as the timeline.
+  A rename keeps the message ID. Downloaded Markdown names include that ID
+  so two entries with the same title stay distinct.
+- **Daily** shows read-only Markdown grouped by the local day of capture.
+  A day includes messages, captions, places and relative links to documents
+  and original media. Downloading one day saves just that Markdown file.
+- **Attachments** lets you save individual original photos and recordings.
+  Shared content can appear once. Previews and unsent drafts stay out.
+
+Filter by name or path. Use Journal search to look inside entries. A download
+is a private, unencrypted copy of the selected file. Treat daily files as
+sensitive, especially when entries include location coordinates. Use
+**Sync & backup** to preserve history and replies. The native iPhone and
+iPad timeline continues to use its own SQLite store.
+
 ## Back up before changing devices
 
 Open the title menu in Journal and choose **Sync & backup**.

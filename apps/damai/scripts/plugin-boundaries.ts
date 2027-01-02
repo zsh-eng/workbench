@@ -5,7 +5,7 @@ import type { Plugin } from "vite";
 const optional = [
   /\/node_modules\/(?:loro-crdt|yaml|fflate|katex|pele|pdfjs-dist|workbox-window)\//,
   /\/src\/vault\/(?:store|web-engine|hosted(?:-auth)?)\.ts$/,
-  /\/src\/(?:editor\/(?:formatter|PropertyPreview|Properties|frontmatter)|shell\/Pdf|journal\/(?:Journal|Standalone|store))\.tsx?$/,
+  /\/src\/(?:editor\/(?:formatter|PropertyPreview|Properties|frontmatter)|shell\/Pdf|journal\/(?:Journal|Standalone|store|Files|vault|projection))\.tsx?$/,
 ];
 
 export function pluginBoundaries(): Plugin {

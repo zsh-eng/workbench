@@ -1381,3 +1381,23 @@ test("expanding a mobile composer cannot publish its private document draft", as
   await button(app, "Save").click();
   await expect(button(app, "Open Still private")).toBeVisible();
 });
+
+test("leaving Files or changing folders cancels a pending document lookup", async ({ app }) => {
+  await journal(app);
+  await create(app, "Landing", "A misty morning.");
+  const id = await rows(app).first().getAttribute("data-message");
+  await browse(app, "Files");
+  for (const action of ["Daily", "Close files"]) {
+    await app.evaluate(() => delete document.body.dataset.lookup);
+    await holdRead(app, "drafts", "document:" + id);
+    await button(app, "Open Landing").click();
+    await expect(app.locator("body")).toHaveAttribute("data-lookup", "held");
+    await button(app, action).click();
+    await releaseRead(app);
+    await expect(doc(app)).toHaveCount(0);
+    if (action === "Daily") {
+      await expect(button(app, "Daily")).toHaveAttribute("aria-pressed", "true");
+      await button(app, "Documents").click();
+    } else await expect(input(app)).toBeEditable();
+  }
+});

@@ -131,3 +131,17 @@ it("keeps typing during conflict recovery off the external file", async () => {
   buffer.release();
   vault.close();
 });
+
+it("exposes the same list and byte reads for local files without publishing changes", async () => {
+  const disk = mount();
+  const vault = await disk.open();
+  try {
+    const [file] = await vault.list();
+    expect(file.id).toBe(disk.original.id);
+    expect(await (await vault.read(file)).text()).toBe("base");
+    expect(await vault.list("Other")).toEqual([]);
+    expect(disk.rows.get(file.id)).toEqual(disk.original);
+  } finally {
+    vault.close();
+  }
+});

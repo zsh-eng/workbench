@@ -5,7 +5,7 @@ import { d, t } from "../design/tokens.stylex";
 import { saveAs } from "../vault/transfer";
 import { Icon, Option, Sheet } from "./controls";
 import { type JournalEvent } from "./model";
-import { type Journal } from "./store";
+import type { JournalVault } from "./vault";
 import { revisionTime, describe } from "./stream";
 import type { Target } from "./Document";
 const s = stylex.create({
@@ -53,7 +53,7 @@ const s = stylex.create({
   note: { fontSize: d.ui, color: t.muted, padding: "0 10px 12px", lineHeight: "1.5" },
 });
 export function History({
-  db,
+  vault,
   id,
   mobile,
   close,
@@ -62,7 +62,7 @@ export function History({
   preview,
   expanded = false,
 }: {
-  db: Journal;
+  vault: JournalVault;
   id: string;
   mobile: boolean;
   close: () => void;
@@ -79,10 +79,10 @@ export function History({
     let ticket = 0;
     const refresh = async () => {
       const t = ++ticket;
-      const [head, rows] = await Promise.all([db.head(id), db.versions(id)]);
-      if (t === ticket && head) set({ rows, tips: rows.filter((r) => head.tips.includes(r.id)) });
+      const history = await vault.history(id);
+      if (t === ticket && history) set(history);
     };
-    const stop = db.subscribe((n) => {
+    const stop = vault.journal.subscribe((n) => {
       if (n.messages.includes(id)) void refresh().catch(fail);
     });
     void refresh().catch(fail);
@@ -90,7 +90,7 @@ export function History({
       stop();
       ticket++;
     };
-  }, [db, id]);
+  }, [vault, id]);
   const latest = data?.rows[0],
     conflict = !!data && data.tips.length > 1;
   const copy = async (text: string) => {
@@ -98,7 +98,7 @@ export function History({
     close();
   };
   const copyEntry = async (e: JournalEvent) =>
-    copy(e.body.kind === "document" ? await db.markdown(e) : e.body.text);
+    copy(e.body.kind === "document" ? await vault.markdown(e) : e.body.text);
   const save = async (item: JournalEvent) => {
     const body = item.body;
     if (body.kind === "place" || body.kind === "text") return;
@@ -120,7 +120,7 @@ export function History({
             },
           ];
     for (const entry of files) {
-      const blob = await db.object(entry.file);
+      const blob = await vault.journal.object(entry.file);
       if (!blob) throw Error("The original file hasn’t downloaded yet.");
       if (!(await saveAs(blob, entry.name.replace(/[\p{Cc}/\\?%*:|"<>]/gu, "-")))) return;
     }

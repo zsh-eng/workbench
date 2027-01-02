@@ -1,3 +1,5 @@
+import type { NotesBackend } from "./backend";
+import { NoteFiles } from "./note-files";
 import type { RestorePoint } from "./archive-format";
 import { Departures, matchesEdits } from "./departure";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
@@ -53,7 +55,7 @@ function mismatched() {
   return Error("The connection changed in another window. Reopen this vault.");
 }
 
-export class Vault {
+export class Vault extends NoteFiles implements NotesBackend {
   get replica() {
     return this;
   }
@@ -76,6 +78,7 @@ export class Vault {
     readonly key: string,
     private db: DB,
   ) {
+    super();
     this.departures = new Departures(key);
   }
 
@@ -187,13 +190,13 @@ export class Vault {
     }
     if (changed.length) for (const listener of this.listeners) listener(changed, local);
   }
-  private read(ids: readonly string[]) {
+  private readRows(ids: readonly string[]) {
     const tx = this.db.transaction("entries");
     return Promise.all(ids.map((id) => tx.store.get(id)));
   }
   async refresh(ids?: string[]) {
     let rows: Row[], version: number | undefined;
-    if (ids) rows = (await this.read(ids)).filter((r): r is Row => !!r);
+    if (ids) rows = (await this.readRows(ids)).filter((r): r is Row => !!r);
     else {
       const tx = this.db.transaction(["entries", "meta"]);
       [rows, version] = await Promise.all([
@@ -458,7 +461,7 @@ export class Vault {
     const checks = required.size ? [...new Set([...ids, ...required.keys()])] : ids;
     if (new Set(ids).size !== ids.length) throw Error("Duplicate file in transaction.");
     for (;;) {
-      const before = await this.read(ids);
+      const before = await this.readRows(ids);
       const rows = await Promise.all(
         items.map(async (entry, i) => {
           const old = before[i];

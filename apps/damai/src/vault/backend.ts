@@ -3,10 +3,26 @@ import type { Entry } from "./types";
 import type { Edit } from "./records";
 import type { Commit, Draft, Listener, Vault } from "./store";
 
+// Reading a vault does not grant permission to publish, move, replicate or
+// delete its contents. A descriptor belongs to its provider. In particular,
+// projected files need neither Loro stamps nor an eagerly loaded text body.
+export interface VaultFile {
+  readonly id: string;
+  readonly path: string;
+  readonly updatedAt: number;
+}
+
+export interface VaultBackend<File extends VaultFile, Folder extends string = string> {
+  readonly key: string;
+  list(folder?: Folder, signal?: AbortSignal): Promise<File[]>;
+  read(file: File): Promise<Blob>;
+  subscribe(changed: () => void): () => void;
+  close(): void;
+}
+
 // A committed value has stable identity until an observed change. Implementations
 // publish changes only after the write is durable. Editors never own sync cursors.
-export interface VaultBackend {
-  readonly key: string;
+export interface NotesBackend extends VaultBackend<Entry> {
   readonly actor: string;
   readonly entries: ReadonlyMap<string, Entry>;
   readonly folders?: readonly string[];
@@ -22,7 +38,6 @@ export interface VaultBackend {
   conflicts(path: string, moving?: Entry): boolean;
   subscribe(listener: Listener): () => void;
   refresh(ids?: string[]): Promise<void>;
-  close(): void;
   object(digest: string): Promise<Blob | undefined>;
   commit(items: readonly Entry[], options?: Commit): Promise<Entry[]>;
   observeText?(id: string, displayed: () => Entry | undefined): () => void;

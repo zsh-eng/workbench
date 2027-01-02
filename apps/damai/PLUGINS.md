@@ -11,17 +11,17 @@ browser may remember a failed import until reload. The managed vault requires
 the Loro JavaScript module before accepting edits and offers a reload on
 failure. WASM loads separately on first use.
 
-| Action                      | What runs                                                                                  |
-| --------------------------- | ------------------------------------------------------------------------------------------ |
-| Open a folder               | Folder provider, with native files as the source of truth                                  |
-| Open a managed vault        | IndexedDB provider and Loro bindings in parallel                                           |
-| Select Workbench sync       | Local provider and sign-in code. A connection still requires an explicit action            |
-| Format a note or fence      | Start the Oxfmt worker, reuse one idle worker after completion                             |
-| Open a PDF                  | PDF viewer and rendering resources                                                         |
-| Open a note with properties | Share the YAML editor between the note and inspector                                       |
-| Render math or a diagram    | Existing on-demand KaTeX and Pele imports in the shared Markdown renderer                  |
-| Export ZIP                  | ZIP writer and pass-through entries                                                        |
-| Open Journal                | Independent Journal workspace, kept mounted when switching back to Notes to protect drafts |
+| Action                      | What runs                                                                                                               |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Open a folder               | Folder provider, with native files as the source of truth                                                               |
+| Open a managed vault        | IndexedDB provider and Loro bindings in parallel                                                                        |
+| Select Workbench sync       | Local provider and sign-in code. A connection still requires an explicit action                                         |
+| Format a note or fence      | Start the Oxfmt worker, reuse one idle worker after completion                                                          |
+| Open a PDF                  | PDF viewer and rendering resources                                                                                      |
+| Open a note with properties | Share the YAML editor between the note and inspector                                                                    |
+| Render math or a diagram    | Existing on-demand KaTeX and Pele imports in the shared Markdown renderer                                               |
+| Export ZIP                  | ZIP writer and pass-through entries                                                                                     |
+| Open Journal                | Mount the private [Journal vault](JOURNAL.md#browse-journal-files) and keep draft writers alive when returning to Notes |
 
 ## Adding a feature
 

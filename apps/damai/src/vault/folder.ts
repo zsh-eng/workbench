@@ -1,5 +1,6 @@
+import { NoteFiles } from "./note-files";
 import { openDB, type IDBPDatabase, type DBSchema } from "idb";
-import type { VaultBackend } from "./backend";
+import type { NotesBackend } from "./backend";
 import type { Commit, Listener } from "./store";
 import { StaleFile, type Draft } from "./write-state";
 import { Departures } from "./departure";
@@ -25,7 +26,7 @@ const keyOf = (draft: Draft) => draft.actor + "/" + draft.id;
 
 // IndexedDB holds only unconfirmed edits. Reopening always enumerates disk.
 // Serialize change pages and commits so a slow poll cannot undo a new write.
-export class FolderVault implements VaultBackend {
+export class FolderVault extends NoteFiles implements NotesBackend {
   readonly actor = crypto.randomUUID();
   readonly images = new ImageFrames();
   readonly entries = new Map<string, DiskEntry>();
@@ -52,6 +53,7 @@ export class FolderVault implements VaultBackend {
     private db: IDBPDatabase<Journal>,
     private request: (url: string, init: RequestInit) => Promise<Response>,
   ) {
+    super();
     this.departures = new Departures(this.key);
   }
   static async open(request: (url: string, init: RequestInit) => Promise<Response> = fetch) {

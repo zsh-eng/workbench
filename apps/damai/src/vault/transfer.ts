@@ -1,5 +1,6 @@
+import { encodeNote, mime } from "./note-files";
 import { plugin } from "../plugins";
-import type { VaultBackend } from "./backend";
+import type { NotesBackend, VaultBackend, VaultFile } from "./backend";
 import {
   dependencyFolder,
   directory,
@@ -13,6 +14,8 @@ import {
 } from "./records";
 import { PathConflict, PathIndex } from "./paths";
 import type { Entry } from "./types";
+
+export { encodeNote, mime };
 
 interface Native {
   platform: "ios" | "macos" | "android";
@@ -39,35 +42,6 @@ declare global {
     damaiNative?: Native;
   }
 }
-const formats: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  avif: "image/avif",
-  gif: "image/gif",
-  svg: "image/svg+xml",
-  bmp: "image/bmp",
-  heic: "image/heic",
-  pdf: "application/pdf",
-  mp4: "video/mp4",
-  webm: "video/webm",
-  mov: "video/quicktime",
-  mp3: "audio/mpeg",
-  m4a: "audio/mp4",
-  wav: "audio/wav",
-  flac: "audio/flac",
-  ogg: "audio/ogg",
-  txt: "text/plain",
-  csv: "text/csv",
-  md: "text/markdown",
-  markdown: "text/markdown",
-};
-export function mime(path: string) {
-  const ext = path.split(".").at(-1)!.toLowerCase();
-  return Object.hasOwn(formats, ext) ? formats[ext] : "application/octet-stream";
-}
-
 export type Outcome = {
   imported: number;
   same: number;
@@ -132,20 +106,8 @@ export function decodeNote(path: string, bytes: ArrayBuffer, actor: string, now:
   }
   return note;
 }
-export function encodeNote(note: Entry) {
-  const { bom, eol, endings } = note.encoding ?? {};
-  const newline = eol === "crlf" ? "\r\n" : eol === "cr" ? "\r" : "\n";
-  let i = 0;
-  const body =
-    !note.snapshot && endings
-      ? note.text.replace(/\n/g, () => ["\n", "\r\n", "\r"][Number(endings[i++])] ?? newline)
-      : eol === "lf" || !eol
-        ? note.text
-        : note.text.replaceAll("\n", newline);
-  return new TextEncoder().encode((bom ? "\ufeff" : "") + body);
-}
 export async function importInto(
-  vault: VaultBackend,
+  vault: NotesBackend,
   source: AsyncIterable<File[]>,
   {
     parent = "",
@@ -267,15 +229,15 @@ export async function importInto(
     result.first ??= vault.byPath(single)?.id;
   return result;
 }
-export async function fileBlob(vault: VaultBackend, entry: Entry) {
-  if (entry.asset) {
-    const blob = await vault.object(entry.asset.digest);
-    if (!blob || blob.size !== entry.asset.size)
-      throw Error("Attachment missing. Try syncing again.");
-    return blob.slice(0, blob.size, mime(entry.path));
-  }
-  return new Blob([encodeNote(entry)], { type: "text/plain;charset=utf-8" });
+export async function downloadFile<F extends VaultFile>(
+  vault: Pick<VaultBackend<F>, "read">,
+  file: F,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
+  return saveAs(await vault.read(file), file.path.split("/").at(-1)!, signal);
 }
+
 export async function saveAs(blob: Blob, name: string, signal?: AbortSignal) {
   signal?.throwIfAborted();
   if (window.damaiNative) return window.damaiNative.saveBlob(blob, name, signal);
@@ -307,13 +269,15 @@ const loadZip = plugin("zip", async () => {
 /** ZIP32 STORE. Keep blob slices as file data, frame headers and checksums
  * without retaining another giant contiguous JS buffer. */
 export async function zipVault(
-  vault: VaultBackend,
+  vault: Pick<VaultBackend<Entry>, "list" | "read">,
   progress?: (done: number, total: number) => void,
   signal?: AbortSignal,
   warn?: (message: string) => void,
 ) {
   const { Zip, ZipPassThrough } = await loadZip();
-  const entries = vault.live().sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const entries = (await vault.list(undefined, signal)).sort((a, b) =>
+    a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+  );
   const parts: BlobPart[] = [],
     chunks: Blob[] = [];
   let buffered = 0;
@@ -360,7 +324,7 @@ export async function zipVault(
   try {
     for (const entry of entries) {
       signal?.throwIfAborted();
-      const blob = await fileBlob(vault, entry);
+      const blob = await vault.read(entry);
       const pass = new ZipPassThrough(entry.path);
       const date = new Date(entry.updatedAt),
         year = date.getFullYear();
