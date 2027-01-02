@@ -36,7 +36,11 @@ const delay = window.setTimeout(
   400,
 );
 async function start() {
-  const w = await Workspace.open();
+  const w =
+    import.meta.env.VITE_DAMAI_GUIDES_DEMO === "1" &&
+    new URLSearchParams(location.search).has("guides")
+      ? await (await import("./guides/demo")).openDemo()
+      : await Workspace.open();
   clearTimeout(delay);
   const c = new Controller(w);
   if (location.hash === "#plugins") w.layer({ type: "preferences", page: "plugins" });
