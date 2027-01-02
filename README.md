@@ -52,11 +52,11 @@ date in `cloudflare.config.ts`. Tool upgrades do not change runtime dates.
 From the root, run `bun run heavy bun run --cwd apps/reader build`, substituting
 the app directory. Then run the matching dry run from that directory.
 
-| App                                 | Deployment check                                                                                           |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Reader and Spaced                   | `bunx --no-install cf deploy --prebuilt --dry-run`                                                         |
-| Arctic Browser, Papers and Med site | `bunx --no-install cf deploy dist --dry-run`                                                               |
-| Sync server                         | Included in its build. Local D1 migrations, dev and labs use the pinned Wrangler and existing local state. |
+| App                                        | Deployment check                                                                                           |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Reader and Spaced                          | `bunx --no-install cf deploy --prebuilt --dry-run`                                                         |
+| Arctic Browser, Damai, Papers and Med site | `bunx --no-install cf deploy dist --dry-run`                                                               |
+| Sync server                                | Included in its build. Local D1 migrations, dev and labs use the pinned Wrangler and existing local state. |
 
 Reader and Spaced use the Cloudflare Vite plugin. Their offline tests and
 update reports read the same packaged assets as `cf deploy --prebuilt`.

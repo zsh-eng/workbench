@@ -1,6 +1,7 @@
 # Damai
 
-An offline Markdown workspace. Open the example vault to try the editor, then
+[Damai](https://damai.zsheng.app) is an offline Markdown workspace.
+Open the example vault to try the editor, then
 create an empty vault for your own files. The [Tauri folder app](DESKTOP.md), [Mac preview](PREVIEW.md),
 [native builds](native/README.md) and [optional agent hub](HUB.md) have
 separate instructions.

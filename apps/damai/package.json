@@ -51,6 +51,7 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.1",
+    "cf": "catalog:",
     "fake-indexeddb": "6.2.5",
     "linkedom": "0.18.13",
     "typescript": "7.0.2",
