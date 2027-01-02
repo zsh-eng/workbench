@@ -60,7 +60,7 @@ test(":wq closes only its original pane and respects a palette opened during the
   const finish = await pendingWrite(app);
   await key(app, "Control+h");
   await open(app, "Weather log");
-  await key(app, "Mod+p");
+  await key(app, "Mod+o");
   await field(app).fill("Ledger");
   await expect(panes(app)).toHaveCount(2);
   await finish();

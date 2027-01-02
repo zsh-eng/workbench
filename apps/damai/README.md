@@ -54,13 +54,13 @@ PDF views remember the page, zoom and pan until the file changes.
 
 | Mac keys  | Action                                                          |
 | --------- | --------------------------------------------------------------- |
-| ⌘ P       | Open a file. Press ⌘ Return to open it beside the current pane. |
+| ⌘ O       | Open a file. Press ⌘ Return to open it beside the current pane. |
 | ⌘ ⇧ F     | Search across the vault. Use quotes for an exact phrase.        |
-| ⌘ K       | Find a command.                                                 |
+| ⌘ P       | Find a command (⌘ K also works).                                |
 | ⌘ B       | Toggle the primary sidebar (files or vault search).             |
 | ⌘ ⇧ B     | Toggle the secondary sidebar (note details).                    |
 | ⌘ N       | Create a note.                                                  |
-| ⌘ O       | Import files.                                                   |
+| ⌘ ⌥ X     | Close the focused split pane.                                   |
 | ⌘ F       | Find in the active note.                                        |
 | ⌘ ⇧ R     | Switch between writing and read-only mode.                      |
 | ⌘ D       | Split right.                                                    |
@@ -68,6 +68,8 @@ PDF views remember the page, zoom and pan until the file changes.
 | ⌥ H J K L | Focus the pane to the left, below, above or to the right.       |
 | ⌘ ⇧ M     | Zoom the active pane or restore the split.                      |
 | ⌘ ,       | Choose appearance, Vim, shortcuts, vaults or sync.              |
+
+Use **Open files** in Commands to import files from disk.
 
 If the browser handles a split shortcut itself, try `⌘ \` or `⌘ ⇧ \` on Mac.
 Changing a split shortcut replaces both defaults for that direction.

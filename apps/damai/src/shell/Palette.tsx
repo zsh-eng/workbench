@@ -744,6 +744,15 @@ export function Palette({
           return;
         }
       }
+      // Leave the journal only after a confirmed vault pick. Escape keeps
+      // the document, cursor and scroll position exactly where they were.
+      if (
+        w.state.journal &&
+        row.command !== "view.journal" &&
+        row.command !== "view.quickOpen" &&
+        row.command !== "view.commands"
+      )
+        c.run("journal.notes");
       if (row.command) return c.run(row.command);
       if (row.create) {
         void c.create(row.create).catch((e) => {

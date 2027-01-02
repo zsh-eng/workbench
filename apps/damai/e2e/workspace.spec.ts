@@ -146,7 +146,7 @@ test("the command palette, keyboard focus and reduced motion work at narrow widt
   await app.emulateMedia({ reducedMotion: "reduce" });
   for (const width of [980, 741, 740, 390, 320]) {
     await app.setViewportSize({ width, height: 670 });
-    await key(app, "Mod+p");
+    await key(app, "Mod+o");
     const q = field(app);
     await expect(q).toBeFocused();
     const bounds = await app.locator("dialog").evaluate((d) => {

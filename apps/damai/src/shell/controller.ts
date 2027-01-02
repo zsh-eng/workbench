@@ -92,6 +92,16 @@ export class Controller extends Files {
       const entry = this.commandEntry(cmd, target);
       if (cmd.needs && (!entry || entry.deleted || (cmd.needs === "note" && entry.kind !== "note")))
         return [];
+      if (
+        this.w.state.journal &&
+        (cmd.needs ||
+          cmd.id.startsWith("pane.") ||
+          cmd.id.startsWith("tab.") ||
+          cmd.id.startsWith("focus.") ||
+          cmd.id.startsWith("history."))
+      )
+        return [];
+      if (cmd.id === "pane.remove" && this.w.state.layout.root.type === "pane") return [];
       if (cmd.id === "note.attach" && (entry?.id !== this.w.active || this.settings.reading))
         return [];
       if (cmd.id.startsWith("editor.format") && (this.settings.reading || this.w.state.mobile))
@@ -184,12 +194,15 @@ export class Controller extends Files {
   private keydown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || composingKey(e)) return;
     const { state: s } = this.w;
-    if (s.journal) {
+    if (s.journal && !s.layer) {
       if (e.ctrlKey || e.metaKey) {
         const id = matchChord(s.settings, chordOf(e));
         if (
-          id === "view.journal" ||
-          (id === "view.sidebar" && !s.mobile && !document.querySelector("dialog[open]"))
+          id &&
+          (id === "view.journal" ||
+            (["view.sidebar", "view.commands", "view.quickOpen"].includes(id) &&
+              !s.mobile &&
+              !document.querySelector("dialog[open]")))
         ) {
           e.preventDefault();
           if (!e.repeat) this.run(id);
@@ -356,6 +369,10 @@ export class Controller extends Files {
       if (!next) this.resumeVim();
       return;
     }
+    if (s.journal && !s.mobile && (id === "view.commands" || id === "view.quickOpen")) {
+      if (!s.layer && document.querySelector("dialog[open]")) return;
+      return this.pick(id === "view.commands" ? "commands" : "open");
+    }
     if (s.journal && (s.mobile || id !== "view.sidebar")) {
       if (["view.search", "view.quickOpen", "editor.find"].includes(id))
         window.dispatchEvent(new Event("damai:journal-search"));
@@ -498,7 +515,8 @@ export class Controller extends Files {
       case "pane.close":
         return this.closeTab();
       case "pane.remove":
-        return this.closePane();
+        if (s.layout.root.type === "split") return this.closePane();
+        return;
       case "pane.balance": {
         let layout = s.layout;
         const balance = (tree: Layout["root"]) => {

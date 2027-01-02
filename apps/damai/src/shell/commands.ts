@@ -98,11 +98,14 @@ export const commands = [
     "view.quickOpen",
     "Quick open",
     FileSearch,
-    "Mod+p",
+    "Mod+o",
     "file switcher recent go to",
   ),
   command("Navigate", "view.more", "Pane actions", Ellipsis),
-  command("Navigate", "view.commands", "Commands", Command, "Mod+k", "action palette"),
+  {
+    ...command("Navigate", "view.commands", "Commands", Command, "Mod+p", "action palette"),
+    alternate: "Mod+k",
+  },
   command("Navigate", "view.search", "Search vault", Search, "Mod+Shift+f", "find all text"),
   command(
     "Navigate",
@@ -194,7 +197,7 @@ export const commands = [
     "file",
   ),
   command("Layout", "pane.close", "Close tab", X, "Mod+w"),
-  command("Layout", "pane.remove", "Close pane", Delete, undefined, "close group"),
+  command("Layout", "pane.remove", "Close pane", Delete, "Mod+Alt+x", "close group split"),
   command(
     "Layout",
     "pane.balance",
@@ -279,7 +282,7 @@ export const commands = [
       ]
     : []),
   command("Writing", "editor.read", "Toggle reading mode", BookOpen, "Mod+Shift+r", "read only"),
-  command("Vault", "file.open", "Open files", FileText, "Mod+o", "import markdown"),
+  command("Vault", "file.open", "Open files", FileText, undefined, "import markdown"),
   command(
     "Vault",
     "vault.import",

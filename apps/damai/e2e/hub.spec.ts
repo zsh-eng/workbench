@@ -130,7 +130,7 @@ for (const outage of ["stopped hub", "offline browser", "evicted WASM"]) {
         await button(page, "Review hub settings").click();
         await button(page, "Use hub settings").click();
         await key(page, "Escape");
-        await key(page, "Mod+p");
+        await key(page, "Mod+o");
         await field(page).fill("Lighthouse");
         await expect(page.getByRole("option").first()).toContainText("Lighthouse");
         await key(page, "Enter");
@@ -228,7 +228,7 @@ test("agent cursors track actual edits across splits without stealing focus or l
     await expect(editor(page)).toBeVisible();
     await connect(page);
     await key(page, "Escape");
-    await key(page, "Mod+p");
+    await key(page, "Mod+o");
     await field(page).fill("waterline");
     await expect(page.getByRole("option").first()).toContainText("waterline");
     await key(page, "Enter");

@@ -11,7 +11,7 @@ test("the tree keeps its keyboard target through dialogs and folder changes", as
   await key(app, "ArrowDown");
   const file = "Coast/Weather log.md";
   await expect.poll(cursor).toBe(file);
-  for (const shortcut of ["F2", "Shift+F10", "Mod+p"]) {
+  for (const shortcut of ["F2", "Shift+F10", "Mod+o"]) {
     await key(app, shortcut);
     await expect(app.getByRole("dialog")).toBeVisible();
     await key(app, "Escape");
@@ -35,7 +35,7 @@ test("file commands keep the tree target when the palette changes mode", async (
   const tree = app.getByRole("tree");
   await tree.focus();
   await key(app, "ArrowDown");
-  await key(app, "Mod+p");
+  await key(app, "Mod+o");
   await key(app, "Tab");
   await key(app, "Tab");
   await field(app).fill("Rename or move");
@@ -51,7 +51,7 @@ test("file commands keep the tree target when the palette changes mode", async (
 });
 
 test("crossing results on the way to the footer keeps the keyboard selection", async ({ app }) => {
-  await key(app, "Mod+p");
+  await key(app, "Mod+o");
   await key(app, "ArrowDown");
   const selected = app.getByRole("option", { selected: true });
   await expect(selected).toContainText("Field recordings");
@@ -227,7 +227,7 @@ test("a fast scroll or reversal always has a screen of real rows ready to paint"
 
 test("touching a constrained split does not overwrite its wider layout", async ({ app }) => {
   await app.setViewportSize({ width: 1480, height: 828 });
-  await key(app, "Mod+p");
+  await key(app, "Mod+o");
   await field(app).fill("Field recordings");
   await key(app, "Mod+Enter");
   const seam = app.getByRole("separator", { name: "Resize columns" });
