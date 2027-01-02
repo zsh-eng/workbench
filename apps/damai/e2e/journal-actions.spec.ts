@@ -33,6 +33,17 @@ test("entry actions stay local and release keyboard focus back to the message", 
   await key(app, "Escape");
   await expect(actions).toBeFocused();
   await actions.click();
+  await button(app, "History").click();
+  const inspector = app.getByRole("region", { name: "Entry history" });
+  await expect(inspector).toBeVisible();
+  await actions.click();
+  await expect(menu).toBeVisible();
+  await key(app, "Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(inspector).toBeVisible();
+  await key(app, "Escape");
+  await expect(inspector).toHaveCount(0);
+  await actions.click();
   await button(app, "Reply").click();
   await expect(input(app)).toBeFocused();
   await expect(input(app)).toHaveValue("Tea on the pier");
@@ -75,6 +86,10 @@ test("hub setup survives outside taps and drops a key on leaving without contact
   await connect.click();
   await expect(address).toHaveValue("https://review.invalid");
   await expect(keyField).toHaveValue("");
+  await address.fill("https://review.invalid/?key=secret");
+  await key(app, "Escape");
+  await connect.click();
+  await expect(address).toHaveValue("");
   expect(requests).toBe(0);
 });
 

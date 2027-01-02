@@ -436,7 +436,7 @@ const Message = memo(function Message({
       )}
       aria-label={label ? label + " · Entry history" : "Entry details"}
       title={revisionTime(e)}
-      onClick={(ev) => actions(head, ev.currentTarget)}
+      onClick={(ev) => actions(head, ev.currentTarget, undefined, conflicted)}
     >
       {label && label + " · "}
       <time dateTime={new Date(e.createdAt).toISOString()}>{timeOf(e)}</time>

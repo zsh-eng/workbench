@@ -364,9 +364,9 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   );
   const cancelSelection = useCallback(() => select(), [select]);
   const actions = useCallback<Actions>(
-    (head, anchor, point) => {
+    (head, anchor, point, inspect) => {
       select();
-      if (head.tips.length > 1) versions({ id: head.event.message });
+      if (inspect) versions({ id: head.event.message });
       else menuAt({ head, anchor, point });
     },
     [select],

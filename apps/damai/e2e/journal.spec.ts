@@ -415,6 +415,9 @@ test("another window's newer draft and an independent revision both survive a se
   await button(app, "Save edit").click();
   await expect(rows(b).first()).toContainText("Concurrent edits");
   await rows(b).first().getByRole("button", { name: "Entry actions" }).click();
+  await expect(button(b, "Copy text")).toBeVisible();
+  await expect(button(b, "Reply")).toBeVisible();
+  await button(b, "Review edits").click();
   const versions = b.getByRole("region", { name: "Entry history" });
   await expect(versions).toContainText("North");
   await expect(versions).toContainText("South");
@@ -422,6 +425,7 @@ test("another window's newer draft and an independent revision both survive a se
   await editing(b).fill("Both drafts");
   await key(b, "Escape");
   await rows(b).first().getByRole("button", { name: "Entry actions" }).click();
+  await button(b, "History").click();
   await versions.getByRole("button", { name: "Edit from here" }).last().click();
   await button(b, "Resume draft").click();
   await expect(editing(b)).toHaveValue("Both drafts");
@@ -579,11 +583,15 @@ for (const titleEdit of [true, false])
       await item.getByRole("button", { name: "Edit from here" }).click();
     };
     await actions.click();
+    await expect(button(app, "Export Markdown")).toBeVisible();
+    await button(app, "Review edits").click();
     await from("North");
     await expect(title(app)).toHaveValue("North");
     await title(app).fill("Combined draft");
     await button(app, "Back to Journal").click();
     await actions.click();
+    await expect(button(app, "Export Markdown")).toBeVisible();
+    await button(app, "Review edits").click();
     await from("South");
     await button(app, "Resume draft").click();
     await expect(title(app)).toHaveValue("Combined draft");

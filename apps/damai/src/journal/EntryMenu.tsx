@@ -11,7 +11,7 @@ import { describe } from "./stream";
 
 type Point = { x: number; y: number };
 export type MenuTarget = { head: Head; anchor: HTMLElement; point?: Point };
-export type Actions = (head: Head, anchor: HTMLElement, point?: Point) => void;
+export type Actions = (head: Head, anchor: HTMLElement, point?: Point, inspect?: boolean) => void;
 
 // Let the browser own selection, links and vertical pans until a stationary hold wins.
 export function useEntryPress(head: Head, actions: Actions) {
@@ -140,7 +140,7 @@ export function EntryMenu({
   const { head, point, anchor } = target;
   const item = head.event,
     body = item.body;
-  useDismiss(close);
+  useDismiss(close, true);
   useLayoutEffect(() => {
     const menu = panel.current!;
     const page = menu.parentElement!.getBoundingClientRect();
@@ -283,6 +283,7 @@ export function EntryMenu({
         ref={panel}
         {...stylex.props(s.menu, mobile && s.floating)}
         tabIndex={-1}
+        data-journal-menu=""
         role="group"
         aria-label="Message actions"
         onKeyDown={(e) => {
@@ -333,15 +334,18 @@ export function EntryMenu({
         <Option
           glyph={PenLine}
           label={
-            body.kind === "document"
-              ? "Edit document"
-              : body.kind === "text"
-                ? "Edit"
-                : "Edit caption"
+            head.tips.length > 1
+              ? "Review edits"
+              : body.kind === "document"
+                ? "Edit document"
+                : body.kind === "text"
+                  ? "Edit"
+                  : "Edit caption"
           }
           onClick={() => {
             close();
-            edit(item);
+            if (head.tips.length > 1) history();
+            else edit(item);
           }}
         />
         {transcript && (

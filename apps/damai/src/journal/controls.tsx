@@ -211,7 +211,7 @@ export function Options({
     </div>
   );
 }
-export function useDismiss(close: (() => void) | undefined) {
+export function useDismiss(close: (() => void) | undefined, menu = false) {
   const latest = useRef(close);
   useLayoutEffect(() => {
     latest.current = close;
@@ -219,6 +219,8 @@ export function useDismiss(close: (() => void) | undefined) {
   useLayoutEffect(() => {
     const dismiss = (e: Event) => {
       if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      // The inspector stays mounted when a second message menu opens.
+      if (!menu && document.querySelector("[data-journal-menu]")) return;
       if (e instanceof KeyboardEvent && (e.key !== "Escape" || e.isComposing)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -230,7 +232,7 @@ export function useDismiss(close: (() => void) | undefined) {
       window.removeEventListener("keydown", dismiss, true);
       window.removeEventListener("damai:journal-back", dismiss, true);
     };
-  }, []);
+  }, [menu]);
 }
 
 export function Panel({
