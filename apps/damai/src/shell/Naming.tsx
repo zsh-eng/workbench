@@ -160,14 +160,21 @@ export function NewTitle({ c, entry }: { c: Controller; entry: Entry }) {
   );
 }
 
+// On phones the Notes header unmounts while Journal is open. Keep the draft
+// for that rename only. Cancel, save or closing its split releases the key.
+const renames = new WeakMap<Naming, { value: string; links: boolean }>();
+
 export function RenameTitle({ c, naming }: { c: Controller; naming: Naming }) {
   const { entry } = naming;
   const leaf = entry.path.split("/").at(-1)!;
   const mobile = c.w.state.mobile;
   const stem = entry.kind === "note" ? displayName(leaf) : leaf;
   const suffix = leaf.slice(stem.length);
-  const [value, setValue] = useState(stem);
-  const [links, update] = useState(!!c.w.vault.replica);
+  const [value, setValue] = useState(() => renames.get(naming)?.value ?? stem);
+  const [links, update] = useState(() => renames.get(naming)?.links ?? !!c.w.vault.replica);
+  useLayoutEffect(() => {
+    renames.set(naming, { value, links });
+  }, [naming, value, links]);
   const [error, fail] = useState("");
   const [saving, pending] = useState(false);
   const input = useRef<HTMLInputElement>(null);

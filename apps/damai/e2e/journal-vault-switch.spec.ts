@@ -293,3 +293,20 @@ test("the phone Retry Notes menu keeps a conflicting fallback message editable",
   await expect(input(app)).toBeEditable();
   await peer.close();
 });
+
+test.describe("phone title editing", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 393, height: 852 } });
+  test("visiting Journal parks a rename until it is saved or cancelled", async ({ app }) => {
+    const name = app.getByRole("textbox", { name: "Filename" });
+    await key(app, "F2");
+    await expect(name).toHaveValue("The shape of silence");
+    await name.fill("Harbour notes");
+    await destination(app, "Journal").tap();
+    await expect(input(app)).toBeEditable();
+    await destination(app, "Notes").tap();
+    await expect(name).toHaveValue("Harbour notes");
+    await button(app, "Cancel rename").tap();
+    await key(app, "F2");
+    await expect(name).toHaveValue("The shape of silence");
+  });
+});
