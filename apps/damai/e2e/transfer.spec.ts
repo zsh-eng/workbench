@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
-import { button, key, run, test } from "./steps";
+import { pasteMarkdown } from "../../../packages/markdown-editor/test/edits";
+import { addNote, editor, button, key, run, test } from "./steps";
 
 test("a pending import stays in its vault and a cancelled batch retains only completed files", async ({
   app,
@@ -60,4 +61,29 @@ test("cancelling an export reaches the native writer", async ({ app }) => {
   await expect(app.locator("body")).toHaveAttribute("data-writing", "stopped");
   await expect(button(app, "Cancel")).toHaveCount(0);
   await expect(app.getByText("Vault exported")).toHaveCount(0);
+});
+
+test("export warns before writing and keeps the report after a successful save", async ({
+  app,
+}) => {
+  await addNote(app, "Archive", "Before");
+  await editor(app).evaluate(pasteMarkdown, "\0After");
+  await key(app, "Mod+s");
+  await app.evaluate(() => {
+    window.damaiNative = {
+      platform: "macos",
+      async saveBlob(blob, name) {
+        document.body.dataset.zip = name + " " + blob.size;
+        return true;
+      },
+    };
+  });
+  await key(app, "Mod+Shift+e");
+  const report = app.getByRole("complementary", { name: "Transfers" });
+  await expect(report).toContainText("Archive.md (contains null characters)");
+  await expect(app.locator("body")).not.toHaveAttribute("data-zip");
+  await expect(app.locator("dialog[open]")).toHaveCount(0);
+  await button(app, "Save ZIP anyway").click();
+  await expect(app.locator("body")).toHaveAttribute("data-zip", /\.zip [1-9]/);
+  await expect(report).toContainText("Archive.md");
 });

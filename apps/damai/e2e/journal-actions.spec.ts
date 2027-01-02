@@ -18,16 +18,6 @@ test("entry actions stay local and release keyboard focus back to the message", 
   await key(app, "End");
   await expect(menu.getByRole("button", { name: "History" })).toBeFocused();
   await key(app, "Escape");
-  await bubble.evaluate((el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const selection = window.getSelection()!;
-    selection.removeAllRanges();
-    selection.addRange(range);
-  });
-  await bubble.click({ button: "right" });
-  await expect(menu).toHaveCount(0);
-  await app.evaluate(() => window.getSelection()?.removeAllRanges());
   const actions = row.getByRole("button", { name: "Entry actions" });
   await actions.press("Enter");
   await key(app, "Escape");
@@ -134,4 +124,35 @@ test.describe("touch message commands", () => {
     await button(app, "Entry details").tap();
     await expect(menu).toBeVisible();
   });
+});
+
+// On WebKit the native selection menu takes the next pointer event outside
+// the web view, so this gesture owns a fresh browser context.
+test("right-click preserves the native copy command on a selection", async ({ app }) => {
+  await journal(app);
+  await send(app, "First light");
+  const bubble = rows(app).first().locator("[data-bubble]");
+  const menu = app.getByRole("group", { name: "Message actions" });
+  await bubble.evaluate((el) =>
+    el.addEventListener(
+      "contextmenu",
+      (e) =>
+        setTimeout(() => {
+          el.setAttribute("data-context", e.defaultPrevented ? "app" : "native");
+        }),
+      { once: true },
+    ),
+  );
+  await bubble.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await bubble.click({ button: "right" });
+  await expect(menu).toHaveCount(0);
+
+  await expect(bubble).toHaveAttribute("data-context", "native");
+  expect(await app.evaluate(() => getSelection()?.toString())).toContain("First light");
 });
