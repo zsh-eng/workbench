@@ -701,6 +701,7 @@ dependencies = [
  "loro",
  "mime_guess",
  "notify",
+ "percent-encoding",
  "rfd",
  "rustix",
  "serde",

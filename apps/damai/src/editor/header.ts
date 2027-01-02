@@ -1,5 +1,5 @@
 import { pluginEnabled, subscribePlugins } from "../pluginPreferences";
-import { plugin, unavailable } from "../plugins";
+import { plugin } from "../plugins";
 import { Compartment, Facet, StateField, type Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
@@ -28,10 +28,7 @@ export const header = StateField.define<string>({
   },
 });
 
-export const loadProperties = plugin(
-  "properties",
-  import.meta.env.MODE === "desktop" ? unavailable : () => import("./PropertyPreview"),
-);
+export const loadProperties = plugin("properties", () => import("./PropertyPreview"));
 
 // Most notes have no metadata. Only load the YAML parser and property UI
 // when a note with a complete header is open, including after a paste.

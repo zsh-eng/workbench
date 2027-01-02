@@ -8,7 +8,7 @@ pub fn saved_on_exit(app: &AppHandle) -> bool {
         return false;
     }
     println!(
-        "PASS WebKit chooser, folder editing, external change, binary IPC, isolation and quit"
+        "PASS WebKit plugins, split/close, chooser, folder editing, external change, binary IPC, isolation and quit"
     );
     true
 }
@@ -21,7 +21,7 @@ pub fn install<'a>(
     fs::create_dir(dir.path().join(".obsidian")).unwrap();
     fs::create_dir(dir.path().join("Empty")).unwrap();
     fs::write(dir.path().join(".obsidian/settings.json"), "untouched").unwrap();
-    fs::write(dir.path().join("Fixture.md"), "Before").unwrap();
+    fs::write(dir.path().join("Fixture.md"), "---\ncreation date: 2027-01-02 00:19\n---\n\nBefore\n\n~~~ts\nfunction tide(n:number){return n>2}\n~~~").unwrap();
     app.manage(Fixture(dir.path().join("Fixture.md")));
     let storage = tempfile::tempdir().unwrap();
     let handle = app.handle().clone();

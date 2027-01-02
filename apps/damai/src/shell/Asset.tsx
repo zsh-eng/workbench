@@ -1,5 +1,5 @@
 import { usePluginEnabled } from "../pluginPreferences";
-import { plugin, unavailable } from "../plugins";
+import { plugin } from "../plugins";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { Download, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
@@ -61,10 +61,7 @@ export function fileSize(n: number) {
 }
 type AssetProps = { entry: Entry; c: Controller };
 
-const loadPdf = plugin(
-  "pdf",
-  import.meta.env.MODE === "desktop" ? unavailable : () => import("./Pdf"),
-);
+const loadPdf = plugin("pdf", () => import("./Pdf"));
 
 // Keep the download available even when a previous offline install is
 // missing the preview chunk.

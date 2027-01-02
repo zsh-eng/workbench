@@ -20,10 +20,10 @@ export default defineConfig(({ mode }) => ({
         }),
         react(),
         pluginBoundaries(mode === "desktop"),
+        pdfResources(dirname(require.resolve("pdfjs-dist/package.json"))),
         ...(mode === "desktop"
           ? []
           : [
-              pdfResources(dirname(require.resolve("pdfjs-dist/package.json"))),
               VitePWA({
                 registerType: "prompt",
                 injectRegister: false,

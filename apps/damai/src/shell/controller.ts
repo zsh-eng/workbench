@@ -8,7 +8,7 @@ import { getCM } from "@workbench/markdown-editor";
 import { opensNativeJournal, openNativeJournal } from "../journal/native";
 import type { AgentCommand } from "../vault/types";
 import { Files } from "./files";
-import { adjacent, resize, type Layout, type Side } from "./layout";
+import { adjacent, balance, type Side } from "./layout";
 import { binding, chordOf, commands, matchChord, registry, type CommandDef } from "./commands";
 
 // System Back and native commands bypass the browser's modal focus trap.
@@ -93,9 +93,7 @@ export class Controller extends Files {
   available(id: string) {
     if (
       desktop &&
-      (["vault.new", "vault.export", "view.journal", "view.sync"].includes(id) ||
-        id.startsWith("journal.") ||
-        id.startsWith("editor.format"))
+      (["vault.new", "view.journal", "view.sync"].includes(id) || id.startsWith("journal."))
     )
       return false;
     return !!this.w.vault.replica || !["note.history", "note.recover"].includes(id);
@@ -358,7 +356,16 @@ export class Controller extends Files {
           (e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable=true]")))
     )
       return;
+    if (
+      id === "pane.remove" &&
+      e.altKey &&
+      !control &&
+      !editor &&
+      (e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable=true]")
+    )
+      return;
     take();
+    if ((id === "view.settings" || id === "pane.remove") && e.repeat) return;
     // Menu shortcuts replayed by the native host have no IME flag.
     if (
       (id === "view.sidebar" || id === "view.inspector") &&
@@ -436,6 +443,7 @@ export class Controller extends Files {
     }
     const cmd = registry.get(id);
     if (!cmd) return;
+    if (id === "view.settings" && s.layer?.type === "preferences") return this.dismiss();
     const treeFile = this.treeFile;
     const entry = this.commandEntry(cmd, treeFile, file);
     if (s.layer) w.layer();
@@ -576,20 +584,11 @@ export class Controller extends Files {
         return this.closeTab();
       case "pane.remove":
         if (s.layout.root.type === "split") return this.closePane();
+        if (desktop) return this.closeTab();
         return;
-      case "pane.balance": {
-        let layout = s.layout;
-        const balance = (tree: Layout["root"]) => {
-          if (tree.type === "split") {
-            layout = resize(layout, tree.id, 0.5);
-            balance(tree.a);
-            balance(tree.b);
-          }
-        };
-        balance(layout.root);
-        w.update({ layout });
+      case "pane.balance":
+        w.update({ layout: balance(s.layout) });
         return;
-      }
       case "tab.duplicate":
         return this.duplicateTab();
       case "tab.next":

@@ -1,3 +1,4 @@
+import { desktop } from "../desktop";
 import { appleWriteAtPoint, appleWriting, composingKey, mac } from "../design/platform";
 import {
   AlignLeft,
@@ -198,8 +199,18 @@ export const commands = [
     "same note new tab second view",
     "file",
   ),
-  command("Layout", "pane.close", "Close tab", X, "Mod+w"),
-  command("Layout", "pane.remove", "Close pane", Delete, "Mod+Alt+x", "close group split"),
+  command("Layout", "pane.close", "Close tab", X, desktop ? "Mod+Alt+w" : "Mod+w"),
+  {
+    ...command(
+      "Layout",
+      "pane.remove",
+      "Close pane",
+      Delete,
+      desktop ? "Mod+w" : "Alt+w",
+      "close group split",
+    ),
+    alternate: "Mod+Alt+x",
+  },
   command(
     "Layout",
     "pane.balance",

@@ -104,6 +104,50 @@ fn journal(host: State<Host>, epoch: String, action: String, draft: Value) -> Re
         _ => Err("Unknown draft action".into()),
     })
 }
+// The renderer supplies a suggested name only. The system dialog chooses
+// the destination, and publishing a copy never overwrites another file.
+#[tauri::command]
+async fn save_copy(request: Request<'_>) -> Result<bool> {
+    let name = request
+        .headers()
+        .get("x-damai-name")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("Missing file name")?;
+    let name = percent_encoding::percent_decode_str(name)
+        .decode_utf8()
+        .map_err(fail)?;
+    if name.contains('/') || !disk::valid(&name) {
+        return Err("Invalid file name".into());
+    }
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected file bytes".into());
+    };
+    if bytes.len() as u64 > disk::MAX_ASSET {
+        return Err("Desktop exports are limited to 128 MiB.".into());
+    }
+    let Some(out) = rfd::AsyncFileDialog::new()
+        .set_file_name(name.as_ref())
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    let target = out.path();
+    let parent = disk::root(target.parent().ok_or("Choose a destination folder")?)?;
+    let filename = target
+        .file_name()
+        .and_then(|x| x.to_str())
+        .ok_or("Choose a file name")?;
+    disk::publish(&parent, filename, bytes, None).map_err(|e| {
+        if e == disk::STALE {
+            "Choose an unused file name for the copy.".to_string()
+        } else {
+            e
+        }
+    })?;
+    Ok(true)
+}
+
 #[tauri::command]
 fn finish(app: AppHandle) {
     #[cfg(feature = "smoke")]
@@ -123,8 +167,64 @@ fn request_quit(web: &tauri::WebviewWindow) {
         web.eval("window.damaiQuit ? window.damaiQuit() : window.__TAURI__.core.invoke('finish')");
 }
 
+// The stock File and Window menus both claim Cmd+W as Close Window.
+// Let the editor handle that chord through its usual keymap instead.
+fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{MenuBuilder, MenuItem, SubmenuBuilder, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
+    let close = MenuItem::with_id(app, "close-pane", "Close Pane", true, Some("Cmd+W"))?;
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("Cmd+,"))?;
+    MenuBuilder::new(app)
+        .item(
+            &SubmenuBuilder::new(app, "Damai Desktop")
+                .about(None)
+                .separator()
+                .item(&settings)
+                .separator()
+                .services()
+                .separator()
+                .hide()
+                .hide_others()
+                .show_all()
+                .separator()
+                .quit()
+                .build()?,
+        )
+        .item(&SubmenuBuilder::new(app, "File").item(&close).build()?)
+        .item(
+            &SubmenuBuilder::new(app, "Edit")
+                .undo()
+                .redo()
+                .separator()
+                .cut()
+                .copy()
+                .paste()
+                .select_all()
+                .build()?,
+        )
+        .item(&SubmenuBuilder::new(app, "View").fullscreen().build()?)
+        .item(
+            &SubmenuBuilder::with_id(app, WINDOW_SUBMENU_ID, "Window")
+                .minimize()
+                .maximize()
+                .build()?,
+        )
+        .item(&SubmenuBuilder::with_id(app, HELP_SUBMENU_ID, "Help").build()?)
+        .build()
+}
 fn main() {
-    let builder = tauri::Builder::default().manage(Host::default());
+    let builder = tauri::Builder::default()
+        .manage(Host::default())
+        .menu(menu)
+        .on_menu_event(|app, event| {
+            let key = match event.id().as_ref() {
+                "close-pane" => "KeyW",
+                "settings" => "Comma",
+                _ => return,
+            };
+            if let Some(web) = app.get_webview_window("main") {
+                let _ = web.eval(format!("window.damaiShortcut?.('{key}')"));
+            }
+        });
     #[cfg(feature = "sync")]
     let builder = builder.invoke_handler(tauri::generate_handler![
         current,
@@ -135,11 +235,12 @@ fn main() {
         stage,
         journal,
         finish,
+        save_copy,
         native_sync
     ]);
     #[cfg(not(feature = "sync"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
-        current, pick, changes, commit, blob, stage, journal, finish
+        current, pick, changes, commit, blob, stage, journal, finish, save_copy
     ]);
     let app = builder
         .setup(|app| {

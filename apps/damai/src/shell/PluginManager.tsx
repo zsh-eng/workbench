@@ -1,6 +1,12 @@
 import { useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
-import { setPluginEnabled, useDisabledPlugins, type OptionalPlugin } from "../pluginPreferences";
+import { desktop } from "../desktop";
+import {
+  pluginAvailable,
+  setPluginEnabled,
+  useDisabledPlugins,
+  type OptionalPlugin,
+} from "../pluginPreferences";
 import type { Controller } from "./controller";
 
 const catalog = [
@@ -72,6 +78,7 @@ export default function PluginManager({ c }: { c: Controller }) {
   const enabled = (item: Item) => !disabled.has(item.id);
   const items = catalog.filter(
     (item) =>
+      pluginAvailable(item.id) &&
       (filter === "All" || (filter === "Enabled") === enabled(item)) &&
       (item.name + " " + item.summary + " " + item.when)
         .toLowerCase()
@@ -89,7 +96,7 @@ export default function PluginManager({ c }: { c: Controller }) {
           setPluginEnabled(item.id, !enabled(item));
           report("");
         } catch {
-          report("Browser storage is unavailable. Your settings haven’t changed.");
+          report("Local storage is unavailable. Your settings haven’t changed.");
         }
       }}
     >
@@ -108,12 +115,16 @@ export default function PluginManager({ c }: { c: Controller }) {
             <h3>{focus.name}</h3>
             {toggle(focus)}
           </div>
-          <p className="pm-description">{focus.detail}</p>
+          <p className="pm-description">
+            {desktop && focus.id === "zip"
+              ? "Export up to 128 MiB of notes and attachments. Trash and hidden files are skipped."
+              : focus.detail}
+          </p>
           <dl>
             <dt>Loads when</dt>
             <dd>{focus.when}</dd>
             <dt>Available to</dt>
-            <dd>This browser profile</dd>
+            <dd>{desktop ? "Damai Desktop on this Mac" : "This browser profile"}</dd>
           </dl>
           {focus.id === "hosted" && (
             <button

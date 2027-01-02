@@ -59,13 +59,27 @@ exercise the actual WebView, block IndexedDB, and test external edits, binary
 attachments and quitting immediately after typing. They bypass the system
 picker after checking the opening screen.
 
+## Panes and plugins
+
+Press **⌘D** twice to get three equal columns. Adding or removing a pane
+redistributes the space along the same axis. **⌘W** closes the focused
+pane, or the current tab if only one pane remains. **⌘⌥W** closes just
+the tab. In a browser, use **⌥W** to close a pane on macOS.
+
+**⌘,** opens and closes Settings. Under **Plugins**, Properties displays
+YAML frontmatter by default. PDF viewer, Formatter and ZIP export start
+off. These features run locally and load on demand. For ZIP export,
+choose an unused filename. Desktop limits each exported copy to 128 MiB
+because it passes through memory on its way to the native save dialog.
+
 ## Optional engines
 
-The desktop build checks emitted chunks for browser storage, Wasm and optional
-plugins. Math and diagrams stay in source form. The Apple Silicon test build
-occupied about 13 MiB including the embedded frontend. The initial JS and CSS
-totalled 1,307,134 bytes (425,435 gzip) and other JS and CSS totalled 695,711
-bytes (258,537 gzip). All ship inside the local executable.
+The desktop build checks the emitted chunks for browser storage and
+unexpected plugins. Only the PDF viewer and formatter may include Wasm.
+Math and diagrams stay in source form. The Apple Silicon test build
+occupied about 17 MiB including the embedded frontend. The initial JS and CSS
+totalled 1,312,190 bytes (426,876 gzip) and other JS and CSS totalled 2,784,313
+bytes (909,042 gzip). All ship inside the local executable.
 
 The default build excludes Loro. The Rust `sync` feature adds a
 `native_sync` command that accepts a base64 Loro snapshot, optional Markdown

@@ -1,4 +1,16 @@
 (() => {
+  // Never change the installed application's plugin choices.
+  const preferences = "damai.desktop.disabled-plugins.v1";
+  let disabled = null;
+  const read = Storage.prototype.getItem;
+  const save = Storage.prototype.setItem;
+  Storage.prototype.getItem = function (key) {
+    return key === preferences ? disabled : read.call(this, key);
+  };
+  Storage.prototype.setItem = function (key, value) {
+    if (key === preferences) disabled = value;
+    else save.call(this, key, value);
+  };
   const issues = [];
   const fail = (message) => {
     document.title = "dm-fail:" + String(message);
@@ -37,6 +49,41 @@
       const editor = () => document.querySelector("[data-focused] .cm-content");
       await wait(() => editor()?.textContent.includes("Before"));
       if (document.body.innerText.includes("Journal")) throw Error("Journal enabled");
+      const inline = () => editor()?.querySelector("[data-properties=inline]");
+      await wait(() => inline());
+      window.damaiShortcut("Comma");
+      const plugins = () => document.querySelector('[data-page="plugins"]');
+      await wait(() => plugins());
+      plugins().click();
+      const toggle = (name) =>
+        document.querySelector('.pm [role=switch][aria-label="' + name + '"]');
+      await wait(() => toggle("Properties"));
+      for (const name of ["Properties", "PDF viewer", "Formatter", "ZIP export"]) {
+        if (toggle(name)?.getAttribute("aria-checked") !== String(name === "Properties"))
+          throw Error("Unexpected default for " + name);
+      }
+      toggle("Properties").click();
+      await wait(() => !inline());
+      toggle("Formatter").click();
+      window.damaiShortcut("Comma");
+      await wait(() => !plugins());
+      const command = (id) =>
+        window.dispatchEvent(new CustomEvent("damai:command", { detail: { id } }));
+      command("editor.formatNote");
+      await wait(() => editor()?.textContent.includes("tide(n: number)"));
+      const panes = () => document.querySelectorAll("[data-pane]");
+      command("pane.right");
+      await wait(() => panes().length === 2);
+      command("pane.right");
+      await wait(() => panes().length === 3);
+      await wait(() => {
+        const widths = Array.from(panes(), (pane) => pane.getBoundingClientRect().width);
+        return Math.min(...widths) > 0 && Math.max(...widths) - Math.min(...widths) <= 1;
+      });
+      window.damaiShortcut("KeyW");
+      await wait(() => panes().length === 2);
+      window.damaiShortcut("KeyW");
+      await wait(() => panes().length === 1);
       const api = window.__TAURI__.core;
       // Snapshot exported by loro-crdt/nodejs 1.21.3 from getText("markdown").
       const base =

@@ -79,6 +79,32 @@ function setPane(layout: Layout, id: string, fn: (p: Pane) => Pane) {
     root: replace(layout.root, id, (current) => (current.type === "pane" ? fn(current) : current)),
   };
 }
+// Count contiguous columns or rows. A perpendicular group occupies one
+// slot, so splitting a row inside a column leaves other columns alone.
+function slots(tree: Tree, axis: Axis): number {
+  return tree.type === "split" && tree.axis === axis
+    ? slots(tree.a, axis) + slots(tree.b, axis)
+    : 1;
+}
+function equalize(tree: Tree, axis?: Axis): Tree {
+  if (tree.type === "pane" || (axis && tree.axis !== axis)) return tree;
+  return {
+    ...tree,
+    ratio: slots(tree.a, tree.axis) / slots(tree, tree.axis),
+    a: equalize(tree.a, axis),
+    b: equalize(tree.b, axis),
+  };
+}
+export function balance(layout: Layout): Layout {
+  return { ...layout, root: equalize(layout.root) };
+}
+// Rebalance only the row or column whose number of slots changed.
+function retile(old: Tree, next: Tree): Tree {
+  if (next === old || next.type === "pane" || old.type === "pane" || old.id !== next.id)
+    return next;
+  if (slots(old, old.axis) !== slots(next, old.axis)) return equalize(next, next.axis);
+  return { ...next, a: retile(old.a, next.a), b: retile(old.b, next.b) };
+}
 function remove(tree: Tree, id: string): Tree {
   if (tree.type === "pane") return tree;
   if (tree.a.id === id) return tree.b;
@@ -159,7 +185,7 @@ export function closePane(layout: Layout, id = layout.focused): Layout {
   const index = leaves.findIndex((p) => p.id === id);
   if (index === -1) return layout;
   return {
-    root: remove(layout.root, id),
+    root: retile(layout.root, remove(layout.root, id)),
     focused:
       layout.focused === id ? (leaves[index + 1]?.id ?? leaves[index - 1].id) : layout.focused,
   };
@@ -210,7 +236,7 @@ function dockPane(layout: Layout, side: Side, target: string, pane: Pane): Layou
       b: before ? node : pane,
     };
   });
-  return root === layout.root ? layout : { root, focused: pane.id };
+  return root === layout.root ? layout : { root: retile(layout.root, root), focused: pane.id };
 }
 export function resize(layout: Layout, id: string, ratio: number, snap = 0.016): Layout {
   if (!Number.isFinite(ratio)) return layout;
@@ -331,8 +357,8 @@ export function loadLayout(data: unknown, available: (id: string) => boolean) {
       if (
         (node.axis !== "x" && node.axis !== "y") ||
         !Number.isFinite(node.ratio) ||
-        node.ratio < 0.14 ||
-        node.ratio > 0.86
+        node.ratio < 1 / MAX_PANES ||
+        node.ratio > 1 - 1 / MAX_PANES
       )
         return;
       const a = restore(node.a),

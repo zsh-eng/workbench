@@ -4,6 +4,14 @@ import type { FormatRequest, FormatResult } from "./format-source";
 // different panes lease separate workers so neither can steal a reply.
 let idle: Worker | undefined;
 
+// The plugin loads on first use. Its worker belongs to the document, not
+// to a pane or breakpoint. Keep it when the browser caches the page.
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted) return;
+  idle?.terminate();
+  idle = undefined;
+});
+
 function createWorker() {
   return new Worker(new URL("./format.worker.ts", import.meta.url), { type: "module" });
 }

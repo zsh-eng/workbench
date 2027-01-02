@@ -813,13 +813,11 @@ function Vaults({ c, state }: Props) {
             </Button>
           </div>
         </Setting>
-        {!desktop && (
-          <Setting mobile={mobile} label="Export ZIP" help="Notes and attachments outside Trash.">
-            <Button xstyle={action} onClick={() => c.run("vault.export")}>
-              Export
-            </Button>
-          </Setting>
-        )}
+        <Setting mobile={mobile} label="Export ZIP" help="Notes and attachments outside Trash.">
+          <Button xstyle={action} onClick={() => c.run("vault.export")}>
+            Export
+          </Button>
+        </Setting>
         {w.vault.replica && !window.damaiNative && (
           <Setting
             mobile={mobile}
@@ -1391,7 +1389,7 @@ export function Preferences(props: Props) {
   }, [mobile, page, menu, prompting]);
 
   const links = pages
-    .filter(([key]) => !desktop || (key !== "plugins" && key !== "sync"))
+    .filter(([key]) => !desktop || key !== "sync")
     .map(([key, name, Symbol]) => (
       <button
         type="button"

@@ -363,3 +363,31 @@ it("migrates file-only panes and keeps visits to distinct views through close, t
     loadLayout({ ...first, root: { ...active(first), back: [{ id: "A", file: "B" }] } }, always),
   ).toBeUndefined();
 });
+
+it("tiles a run of splits evenly, including after closing or restoring a pane", () => {
+  for (const side of sides) {
+    let layout = fresh("A");
+    const spans = () =>
+      geometry(layout, 3207, 2407).boxes.map(({ rect }) =>
+        side === "left" || side === "right" ? rect.w : rect.h,
+      );
+    for (let i = 2; i <= MAX_PANES; i++) {
+      layout = split(layout, side);
+      expect(Math.max(...spans()) - Math.min(...spans())).toBeLessThanOrEqual(2);
+      layout = loadLayout(layout, always)!;
+      expect(panes(layout.root)).toHaveLength(i);
+    }
+    for (let i = MAX_PANES; i > 2; i--) {
+      layout = closePane(layout, panes(layout.root)[1].id);
+      expect(Math.max(...spans()) - Math.min(...spans())).toBeLessThanOrEqual(2);
+    }
+  }
+});
+it("rebalances only the changed row and preserves a perpendicular resize", () => {
+  const base = split(fresh("A"), "right");
+  const wide = resize(base, base.root.id, 0.62);
+  const layout = split(split(wide, "down"), "down");
+  const { boxes } = geometry(layout, 2001, 1502);
+  expect(boxes[0].rect.w).toBe(1240);
+  expect(boxes.slice(1).map((b) => b.rect.h)).toEqual([500, 500, 500]);
+});

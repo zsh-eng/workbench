@@ -1,3 +1,4 @@
+import { checkCopySize, saveCopy } from "../desktop";
 import { encodeNote, mime } from "./note-files";
 import { plugin } from "../plugins";
 import type { NotesBackend, VaultBackend, VaultFile } from "./backend";
@@ -241,6 +242,9 @@ export async function downloadFile<F extends VaultFile>(
 
 export async function saveAs(blob: Blob, name: string, signal?: AbortSignal) {
   signal?.throwIfAborted();
+  if (import.meta.env.MODE === "desktop") {
+    return saveCopy(blob, name, signal);
+  }
   if (window.damaiNative) return window.damaiNative.saveBlob(blob, name, signal);
   const url = URL.createObjectURL(blob),
     a = document.createElement("a");
@@ -263,7 +267,6 @@ function restoreIssue(entry: Entry, bytes: number) {
 // Select exports at the import site so the bundler can discard the other
 // compressors and decoders before the plugin host caches the module.
 const loadZip = plugin("zip", async () => {
-  if (import.meta.env.MODE === "desktop") throw Error("Archive export is disabled on desktop.");
   const { Zip, ZipPassThrough } = await import("fflate");
   return { Zip, ZipPassThrough };
 });
@@ -297,6 +300,7 @@ export async function zipVault(
     const issue = restoreIssue(entry, bytes);
     if (issue) issues.push(entry.path + " (" + issue + ")");
     size += bytes + 2 * new TextEncoder().encode(entry.path).length + 128;
+    if (import.meta.env.MODE === "desktop") checkCopySize(size);
     if (size >= 0xffffffff) throw Error("This archive exceeds the 4 GiB ZIP limit.");
   }
   for (const path of paths) {

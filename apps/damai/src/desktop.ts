@@ -13,6 +13,7 @@ declare global {
   interface Window {
     __TAURI__?: { core: { invoke: Invoke } };
     damaiQuit?: () => void;
+    damaiShortcut?: (code: "KeyW" | "Comma") => void;
   }
 }
 const invoke: Invoke = async (command, args, options) => {
@@ -24,6 +25,21 @@ const invoke: Invoke = async (command, args, options) => {
     throw Error(String(e));
   }
 };
+
+// File IPC currently transfers one buffer per request. Refuse an oversized
+// archive before allocating the buffer, including on WebKit with low memory.
+export function checkCopySize(bytes: number) {
+  if (bytes > 128 * 1024 * 1024)
+    throw Error("Desktop exports are limited to 128 MiB. Copy larger folders in Finder.");
+}
+export async function saveCopy(blob: Blob, name: string, signal?: AbortSignal) {
+  checkCopySize(blob.size);
+  const data = await blob.arrayBuffer();
+  signal?.throwIfAborted();
+  return invoke<boolean>("save_copy", data, {
+    headers: { "x-damai-name": encodeURIComponent(name) },
+  });
+}
 
 export const currentFolder = () => invoke<Mount | null>("current");
 export const pickFolder = () => invoke<Mount | null>("pick");
@@ -85,5 +101,18 @@ async function leave(w: Workspace, pick: boolean) {
 }
 export const changeFolder = (w: Workspace) => leave(w, true);
 export function attachDesktop(w: Workspace) {
+  window.damaiShortcut = (code) => {
+    if (leaving) return;
+    const target = document.activeElement ?? document;
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        metaKey: true,
+        code,
+        key: code === "KeyW" ? "w" : ",",
+      }),
+    );
+  };
   window.damaiQuit = () => void leave(w, false);
 }

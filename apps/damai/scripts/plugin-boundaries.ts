@@ -28,14 +28,19 @@ export function pluginBoundaries(desktop = false): Plugin {
       }
       let folder = false;
       for (const chunk of Object.values(bundle)) {
-        if (desktop && chunk.fileName.endsWith(".wasm"))
+        if (
+          desktop &&
+          chunk.fileName.endsWith(".wasm") &&
+          !/^(pdfjs\/wasm\/|assets\/oxfmt-)/.test(chunk.fileName)
+        )
           throw Error("Unexpected desktop Wasm module");
         if (chunk.type !== "chunk") continue;
         if (desktop) {
-          visit(chunk.fileName);
           if (
             chunk.moduleIds.some((id) =>
-              /\/node_modules\/idb\/|\/vault\/browser-folder\.ts$/.test(id.replaceAll("\\", "/")),
+              /\/node_modules\/(idb|loro-crdt|workbox-window)\/|\/vault\/(browser-folder|web-engine|store|hosted)\.ts$|\/journal\/(Journal|Standalone|store)\.tsx?$/.test(
+                id.replaceAll("\\", "/"),
+              ),
             )
           )
             throw Error("Browser storage reached the desktop bundle in " + chunk.fileName);

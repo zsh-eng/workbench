@@ -57,6 +57,12 @@ const caretTheme = EditorView.theme({
   },
 });
 
+// Keep typing shorter than a typical repeat interval between letters.
+// Match jumps get a longer arrival without changing key response time.
+const typingMs = 48;
+const motionMs = 65;
+const matchMs = 105;
+
 type Position = { x: number; y: number; width: number; block: boolean };
 
 // Vim's overlay copies one code point, dropping italic, combining marks and
@@ -112,9 +118,12 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
     private dw = 0;
     private duration = 0;
     private until = 0;
-    private ease(duration: number) {
+    private matchFrom?: number;
+    private followsScroll = false;
+    private ease(duration: number, match = false) {
       // A key can be consumed without moving the selection. Don't animate
       // an unrelated reflow if that happens.
+      this.matchFrom = match ? this.view.state.selection.main.head : undefined;
       this.duration = duration;
       this.until = performance.now() + 130;
     }
@@ -123,11 +132,20 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
       this.movingBlock?.style.removeProperty("--editor-on-caret");
       this.movingBlock = undefined;
       this.flight = undefined;
+      this.followsScroll = false;
     };
     private cancel = () => {
       this.duration = 0;
+      this.matchFrom = undefined;
       if (this.flight?.playState !== "finished") this.flight?.cancel();
       this.settle();
+    };
+    // Typing at a wrap and jumping to a match can scroll the viewport.
+    // The transform lives in document coordinates. Keep it during reveal,
+    // but cancel immediately on wheel or pointer input.
+    private scroll = () => {
+      if (!this.followsScroll && this.matchFrom === undefined && this.duration !== typingMs)
+        this.cancel();
     };
     private key = (event: KeyboardEvent) => {
       if (event.isComposing || event.ctrlKey || event.metaKey || this.motion.matches)
@@ -137,15 +155,16 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
       // Shift can prefix the next motion while the previous one is still
       // moving. Keep its transform until the next key picks it up.
       if (block && key === "Shift") return;
+      if (block && (key === "n" || key === "N")) return this.ease(matchMs, true);
       // A Vim motion can end with any printable key (e.g. the target of
       // f or t). Let the measured displacement decide whether to animate.
       if (
         key.startsWith("Arrow") ||
         (block ? key.length === 1 || key === "Enter" || key === "Backspace" : key === "Escape")
       )
-        this.ease(65);
+        this.ease(motionMs);
       else if (!block && (key.length === 1 || key === "Backspace" || key === "Enter"))
-        this.ease(48);
+        this.ease(typingMs);
       else this.cancel();
     };
     // A Vim key can schedule another draw after the measure queue was
@@ -185,6 +204,8 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
       }
       const before = this.previous;
       const duration = this.duration;
+      const match =
+        block && this.matchFrom !== undefined && this.matchFrom !== view.state.selection.main.head;
       this.previous = { x, y, width, block };
       if (!before || this.motion.matches || view.composing) return this.cancel();
       if (x === before.x && y === before.y && block === before.block && width === before.width)
@@ -195,11 +216,23 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
       if (!duration || performance.now() > this.until) return;
       const dx = before.x - x,
         dy = before.y - y;
-      if (Math.abs(dy) > 82 || (Math.abs(dy) <= 4 && Math.abs(dx) > 175)) return;
-      // At a line boundary, keep the vertical step, but don't sweep
-      // across the page from the far end of the previous line.
-      this.dx = Math.abs(dy) > 4 && Math.abs(dx) > 85 ? 0 : dx + this.dx * remaining;
+      if (!match && (Math.abs(dy) > 82 || (Math.abs(dy) <= 4 && Math.abs(dx) > 175))) return;
+      this.dx = dx + this.dx * remaining;
       this.dy = dy + this.dy * remaining;
+      this.followsScroll = match || duration === typingMs;
+      if (match) {
+        // A wrapped or offscreen search can cover thousands of lines.
+        // Show the direction without flying across the entire document.
+        const fraction = Math.min(1, 96 / Math.hypot(this.dx, this.dy));
+        this.dx *= fraction;
+        this.dy *= fraction;
+      } else if (Math.abs(dy) > 4 && Math.abs(dx) > 85) {
+        // A line wrap should step vertically, not sweep across the page.
+        this.dx = 0;
+      } else if (!block && duration === typingMs && dy === 0) {
+        // Never accumulate more than one keystroke of lag during a burst.
+        this.dx = Math.sign(this.dx) * Math.min(Math.abs(this.dx), Math.abs(dx));
+      }
       // The insert bar is thin from its very first frame.
       this.dw = block ? before.width - width + this.dw * remaining : 0;
       const from =
@@ -216,9 +249,7 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
           { transform: from, opacity: block ? 0.5 : 1 },
           { transform: "translate(0,0) scaleX(1)", opacity: block ? 0.68 : 1 },
         ],
-        // The insertion curve covers most of a block move in one 60 Hz
-        // frame. Give normal-mode movement several visible positions.
-        { duration, easing: block && before.block ? "ease-out" : "cubic-bezier(.2,.75,.22,1)" },
+        { duration, easing: "ease-out" },
       );
       this.flight.addEventListener("finish", this.settle);
       this.flight.addEventListener("cancel", this.settle);
@@ -227,7 +258,8 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
       view.dom.addEventListener("keydown", this.key, true);
       view.dom.addEventListener("pointerdown", this.cancel, true);
       view.dom.addEventListener("compositionstart", this.cancel, true);
-      view.scrollDOM.addEventListener("scroll", this.cancel, { passive: true });
+      view.scrollDOM.addEventListener("scroll", this.scroll, { passive: true });
+      view.scrollDOM.addEventListener("wheel", this.cancel, { passive: true });
       this.motion.addEventListener("change", this.cancel);
       this.refresh();
     }
@@ -241,7 +273,7 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
           (tr) => tr.isUserEvent("input.type") && !tr.isUserEvent("input.type.compose"),
         )
       ) {
-        this.ease(48);
+        this.ease(typingMs);
       }
       if (
         update.selectionSet ||
@@ -258,7 +290,8 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
       this.view.dom.removeEventListener("keydown", this.key, true);
       this.view.dom.removeEventListener("pointerdown", this.cancel, true);
       this.view.dom.removeEventListener("compositionstart", this.cancel, true);
-      this.view.scrollDOM.removeEventListener("scroll", this.cancel);
+      this.view.scrollDOM.removeEventListener("scroll", this.scroll);
+      this.view.scrollDOM.removeEventListener("wheel", this.cancel);
       this.motion.removeEventListener("change", this.cancel);
       this.cancel();
     }
